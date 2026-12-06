@@ -111,6 +111,8 @@ data class DashState(
     /** Which router made the current route: "offline" or "online". */
     val routeSource: String? = null,
     val voiceOn: Boolean = true,
+    /** Locations in iPhone messages start a route by themselves (with a Cancel window). */
+    val autoRoute: Boolean = false,
     /** Ask the activity to show the map screen (shared place, link from a notification). */
     val openMapRequest: Long = 0L,
     /** The dash's own screen is showing; when it isn't, the turn popup floats over other apps. */

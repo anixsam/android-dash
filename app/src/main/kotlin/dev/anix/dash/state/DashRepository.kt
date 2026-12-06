@@ -26,6 +26,9 @@ interface DashActions {
     fun forget()
 }
 
+/** What to do with a shared place: show it, start after a Cancel countdown, or start now. */
+enum class ShareMode { PREVIEW, COUNTDOWN, NOW }
+
 /** Map and routing requests from the screen. Set by the service's NavEngine. */
 interface NavActions {
     fun search(query: String)
@@ -34,8 +37,10 @@ interface NavActions {
     fun stopNavigation()
     fun setHome(place: Place)
     fun goHome()
-    /** Handle shared text or a link (geo:, map URL, coordinates). [auto] starts the route after a short countdown. */
-    fun openShared(text: String, auto: Boolean = false)
+    /** Handle shared text or a link (geo:, map URL, coordinates). */
+    fun openShared(text: String, mode: ShareMode = ShareMode.PREVIEW)
+    /** Start routes from locations in iPhone messages without a tap (after a short Cancel window). */
+    fun setAutoRoute(on: Boolean)
     fun cancelPending()
     /** Show a place (dropped pin, recent) with Go / Set Home, without starting a route. */
     fun preview(place: Place)

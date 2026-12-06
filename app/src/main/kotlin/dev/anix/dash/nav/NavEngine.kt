@@ -21,6 +21,7 @@ import dev.anix.dash.state.NavActions
 import dev.anix.dash.state.PendingPlace
 import dev.anix.dash.state.RouteState
 import dev.anix.dash.state.SearchState
+import dev.anix.dash.state.ShareMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,7 +70,8 @@ class NavEngine(private val context: Context) : NavActions {
     fun start() {
         DashRepository.nav = this
         DashRepository.update {
-            it.copy(home = loadPlace(KEY_HOME), recents = loadRecents(), voiceOn = prefs.getBoolean(KEY_VOICE, true))
+            it.copy(home = loadPlace(KEY_HOME), recents = loadRecents(), voiceOn = prefs.getBoolean(KEY_VOICE, true),
+                autoRoute = prefs.getBoolean(KEY_AUTO, false))
         }
         offline.load()
         scope.launch {
@@ -138,7 +140,7 @@ class NavEngine(private val context: Context) : NavActions {
 
     // --- shared places ---------------------------------------------------------
 
-    override fun openShared(text: String, auto: Boolean) {
+    override fun openShared(text: String, mode: ShareMode) {
         pendingJob?.cancel()
         pendingJob = scope.launch {
             var found = LocationLinks.find(text)
@@ -154,10 +156,15 @@ class NavEngine(private val context: Context) : NavActions {
                     val label = found.label ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
                     val place = Place(label?.takeIf { it.isNotBlank() } ?: "Shared place",
                         "%.5f, %.5f".format(Locale.US, found.location.lat, found.location.lon), found.location)
-                    val at = if (auto) System.currentTimeMillis() + AUTO_START_MS else null
+                    DashRepository.log("Shared place: ${place.name} ($mode)")
+                    if (mode == ShareMode.NOW) {
+                        DashRepository.update { it.copy(openMapRequest = System.currentTimeMillis()) }
+                        navigateTo(place)
+                        return@launch
+                    }
+                    val at = if (mode == ShareMode.COUNTDOWN) System.currentTimeMillis() + AUTO_START_MS else null
                     DashRepository.update { it.copy(pending = PendingPlace(place, at), openMapRequest = System.currentTimeMillis()) }
-                    DashRepository.log("Shared place: ${place.name}${if (auto) " (auto-start)" else ""}")
-                    if (auto) {
+                    if (mode == ShareMode.COUNTDOWN) {
                         delay(AUTO_START_MS)
                         if (DashRepository.state.value.pending?.place == place) navigateTo(place)
                     }
@@ -218,6 +225,11 @@ class NavEngine(private val context: Context) : NavActions {
         val home = DashRepository.state.value.home
         if (home == null) DashRepository.update { it.copy(routeError = "No Home yet: search a place and tap Set Home.") }
         else navigateTo(home)
+    }
+
+    override fun setAutoRoute(on: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO, on).apply()
+        DashRepository.update { it.copy(autoRoute = on) }
     }
 
     override fun setVoice(on: Boolean) {
@@ -357,6 +369,7 @@ class NavEngine(private val context: Context) : NavActions {
         const val KEY_HOME = "home"
         const val KEY_RECENTS = "recents"
         const val KEY_VOICE = "voice"
+        const val KEY_AUTO = "auto_route"
         const val MAX_RECENTS = 8
         const val AUTO_START_MS = 6_000L
     }

@@ -1,0 +1,183 @@
+package dev.anix.dash.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.anix.dash.state.DashRepository
+import dev.anix.dash.state.ToastInfo
+import dev.anix.dash.ui.components.dashText
+import dev.anix.dash.ui.theme.DashColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+const val BUBBLE_MS = 8_000L
+
+/**
+ * iPhone notifications as floating bubbles in the top-right corner, newest on top, at
+ * most three. Swipe one sideways or up to dismiss it; tap to expand it (the timer then
+ * stops). A message with a location gets a Navigate button that starts the route.
+ */
+@Composable
+fun NotificationBubbles(toasts: List<ToastInfo>, modifier: Modifier = Modifier) {
+    Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
+        for (t in toasts.takeLast(3).reversed()) key(t.uid) { Bubble(t) }
+    }
+}
+
+@Composable
+private fun Bubble(t: ToastInfo) {
+    val scope = rememberCoroutineScope()
+    val dx = remember { Animatable(0f) }
+    val dy = remember { Animatable(0f) }
+    var expanded by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    var left by remember { mutableFloatStateOf(1f) } // share of the timer still to run
+
+    // The timer runs only while the bubble is left alone.
+    LaunchedEffect(expanded, dragging) {
+        if (expanded || dragging) return@LaunchedEffect
+        while (left > 0f) { delay(100); left -= 100f / BUBBLE_MS }
+        DashRepository.dismissToast(t.uid)
+    }
+
+    fun fling(toX: Float, toY: Float) = scope.launch {
+        launch { dx.animateTo(toX, tween(180)) }
+        dy.animateTo(toY, tween(180))
+        DashRepository.dismissToast(t.uid)
+    }
+
+    Row(
+        Modifier
+            .graphicsLayer {
+                translationX = dx.value; translationY = dy.value
+                alpha = (1f - maxOf(abs(dx.value) / 500f, abs(dy.value) / 200f)).coerceIn(0f, 1f)
+            }
+            .pointerInput(t.uid) {
+                detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        dragging = false
+                        when {
+                            abs(dx.value) > 140f -> fling(if (dx.value > 0) 900f else -900f, dy.value)
+                            dy.value < -70f -> fling(dx.value, -400f)
+                            else -> scope.launch { launch { dx.animateTo(0f) }; dy.animateTo(0f) }
+                        }
+                    },
+                    onDragCancel = { dragging = false; scope.launch { dx.animateTo(0f); dy.animateTo(0f) } },
+                ) { change, drag ->
+                    change.consume()
+                    scope.launch { dx.snapTo(dx.value + drag.x); dy.snapTo((dy.value + drag.y).coerceAtMost(0f)) }
+                }
+            }
+            .shadow(18.dp, RoundedCornerShape(30.dp))
+            .clip(RoundedCornerShape(30.dp))
+            .background(Brush.linearGradient(listOf(Color(0xF21A2233), Color(0xF20E1320))))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(30.dp))
+            .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
+            .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppBadge(t.appName, if (expanded) 1f else left)
+        Column(Modifier.weight(1f, fill = false).widthIn(max = if (t.hasLocation) 220.dp else 310.dp)) {
+            Text("${t.appName} · ${t.title}", style = dashText(19.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (t.message.isNotEmpty()) {
+                Text(
+                    t.message, style = dashText(17.sp, FontWeight.Medium, Color(0xFFD5DBE3)),
+                    maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (expanded) {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (t.canClear) BubbleButton(t.clearLabel) { DashRepository.actions?.clearNotification(t.uid) }
+                    BubbleButton("Dismiss") { DashRepository.dismissToast(t.uid) }
+                }
+            }
+        }
+        if (t.hasLocation) {
+            Row(
+                Modifier.height(56.dp).clip(RoundedCornerShape(28.dp))
+                    .background(Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep)))
+                    .clickable(role = Role.Button) { DashRepository.actions?.navigateFromNotification(t.uid) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text("Go", style = dashText(19.sp, FontWeight.Bold))
+            }
+        }
+    }
+}
+
+/** A round badge with the app's initial, ringed by the time left before the bubble hides. */
+@Composable
+private fun AppBadge(app: String, left: Float) {
+    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(46.dp).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(DashColors.AcceptGlow, DashColors.Accept))),
+            contentAlignment = Alignment.Center,
+        ) { Text(app.take(1).uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 3.dp.toPx()
+            drawArc(Color.White.copy(alpha = 0.15f), 0f, 360f, false, topLeft = Offset(w / 2, w / 2),
+                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w))
+            drawArc(DashColors.AcceptGlow, -90f, 360f * left.coerceIn(0f, 1f), false, topLeft = Offset(w / 2, w / 2),
+                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+private fun BubbleButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.12f))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = dashText(17.sp, FontWeight.Bold), maxLines = 1) }
+}

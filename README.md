@@ -91,7 +91,20 @@ the offline area are routed by the public OSRM server.
   from Apple Maps or Google Maps to it: the notification reaches the dash, which
   starts the route after a 6-second Cancel window.
 - **From a chat**: a WhatsApp or Messages notification with a map link gets a
-  **Navigate** button on the dash.
+  **Go** button on its bubble that starts the route at once. Turn on *Start routes
+  from messages* on the setup screen to start them without a tap (6-second Cancel window).
+
+### Notifications
+
+iPhone notifications float as bubbles in the top-right corner, newest on top. Swipe
+one sideways or up to dismiss it; tap it to expand it (its timer stops) and show
+Clear / Dismiss.
+
+### Big map
+
+The corner button on the dash's map switches to a big map: the music card and tiles
+step aside and a one-line player sits on the map. It turns on by itself when a
+route starts.
 
 Google's short links (maps.app.goo.gl) need data to open; Apple Maps links and
 full Google links carry coordinates and work offline.

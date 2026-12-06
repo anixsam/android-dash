@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Home
@@ -42,6 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,36 +97,44 @@ class DashNav(
 
 @Composable
 fun DashScreen(state: DashState, nav: DashNav, modifier: Modifier = Modifier) {
+    // Big map: the music card and tiles step aside and the map takes their room. It turns
+    // on by itself when a route starts; the corner button switches it either way.
+    val routing = state.route != null || state.nav != null
+    var bigMap by rememberSaveable { mutableStateOf(routing) }
+    LaunchedEffect(routing) { bigMap = routing }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight) DashLandscape(state, nav) else DashPortrait(state, nav)
+        if (maxWidth > maxHeight) DashLandscape(state, nav, bigMap) { bigMap = !bigMap }
+        else DashPortrait(state, nav, bigMap) { bigMap = !bigMap }
     }
 }
 
 @Composable
-private fun DashLandscape(s: DashState, nav: DashNav) {
-    Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun DashLandscape(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TopBar(s)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Rail(nav, vertical = true, modifier = Modifier.width(64.dp).fillMaxHeight())
-            MapCard(s, nav.openMap, Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.width(330.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MusicCard(s.media, Modifier.weight(1f).fillMaxWidth())
-                Tiles(nav, Modifier.height(84.dp).fillMaxWidth())
+            MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.weight(1f).fillMaxHeight())
+            if (!bigMap) {
+                Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MusicCard(s.media, Modifier.weight(1f).fillMaxWidth())
+                    Tiles(nav, Modifier.height(80.dp).fillMaxWidth())
+                }
             }
         }
-        BottomStrip(s, Modifier.height(36.dp).fillMaxWidth().padding(start = 80.dp))
     }
 }
 
 @Composable
-private fun DashPortrait(s: DashState, nav: DashNav) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TopBar(s)
-        MapCard(s, nav.openMap, Modifier.fillMaxWidth().weight(1f))
-        MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
-        Tiles(nav, Modifier.fillMaxWidth().height(96.dp))
+        MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.fillMaxWidth().weight(1f))
+        if (!bigMap) {
+            MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
+            Tiles(nav, Modifier.fillMaxWidth().height(96.dp))
+        }
         Rail(nav, vertical = false, modifier = Modifier.fillMaxWidth().height(72.dp))
-        BottomStrip(s, Modifier.fillMaxWidth().height(36.dp))
     }
 }
 
@@ -143,7 +155,7 @@ private fun TopBar(s: DashState) {
         )
         Text(linkLabel(s), style = dashText(17.sp), modifier = Modifier.padding(start = 6.dp))
         Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
-        Text("${s.batteryPct}%", style = dashText(17.sp))
+        Text(if (s.usbPower) "USB · ${s.batteryPct}%" else "${s.batteryPct}%", style = dashText(17.sp))
     }
 }
 
@@ -174,7 +186,7 @@ private fun Rail(nav: DashNav, vertical: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun MapCard(s: DashState, onOpen: () -> Unit, modifier: Modifier) {
+private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig: () -> Unit, modifier: Modifier) {
     Box(modifier.clip(CardShape).background(DashColors.Map).border(1.dp, DashColors.GlassBorder, CardShape)) {
         DashMap(
             position = s.position, headingDeg = s.headingDeg, route = s.route?.points,
@@ -183,29 +195,57 @@ private fun MapCard(s: DashState, onOpen: () -> Unit, modifier: Modifier) {
         // The card itself is a button into the full map screen.
         Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open map", onClick = onOpen))
 
+        // Overlays stay small and in the corners so the road ahead stays visible.
         val n = s.nav
         if (n != null) {
-            TurnBanner(n, s.navIcon, Modifier.padding(10.dp))
+            TurnBanner(n, s.navIcon, Modifier.padding(8.dp), iconSize = 38.dp, distanceSize = 26.sp, maxWidth = 210.dp)
         } else {
-            Pill(Modifier.padding(10.dp)) { Text("Tap the map to plan a route", style = dashText(15.sp)) }
+            Pill(Modifier.padding(8.dp)) { Text("Tap to plan a route", style = dashText(14.sp)) }
         }
 
+        RoundButton(
+            if (bigMap) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+            if (bigMap) "Smaller map" else "Bigger map",
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), size = 52.dp, onClick = toggleBig,
+        )
+
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp).height(64.dp)
-                .clip(RoundedCornerShape(16.dp)).background(Color(0xD1080C14))
-                .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp),
+            Modifier.align(Alignment.BottomStart).padding(8.dp).height(56.dp)
+                .clip(RoundedCornerShape(16.dp)).background(Color(0xD9080C14))
+                .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(s.speedKmh?.toString() ?: "–", style = numberText(46.sp, DashColors.Accent))
-                Text(" km/h", style = dashText(16.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 8.dp))
+                Text(s.speedKmh?.toString() ?: "–", style = numberText(40.sp, DashColors.Accent))
+                Text(" km/h", style = dashText(14.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 7.dp))
             }
             if (n != null) {
-                TwoLine(n.remainingDistance ?: "", n.remainingTime ?: "")
-                TwoLine(n.arrival ?: "", "Arrival")
+                TwoLine(n.remainingDistance ?: "", n.arrival?.let { "arrive $it" } ?: n.remainingTime ?: "")
             }
         }
+
+        if (bigMap) MiniPlayer(s.media, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+    }
+}
+
+/** Now playing in one line with play/pause and next, for the big map. */
+@Composable
+private fun MiniPlayer(m: MediaInfo, modifier: Modifier) {
+    val send: (RemoteCommand) -> Unit = { DashRepository.actions?.media(it) }
+    Row(
+        modifier.height(56.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xD9080C14))
+            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(m.title.ifEmpty { "Nothing playing" }, style = dashText(15.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.artist.isNotEmpty()) Text(m.artist, style = dashText(13.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        RoundButton(if (m.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (m.playing) "Pause" else "Play", size = 48.dp, filled = true) {
+            send(RemoteCommand.TOGGLE_PLAY_PAUSE)
+        }
+        RoundButton(Icons.Rounded.SkipNext, "Next track", size = 48.dp) { send(RemoteCommand.NEXT_TRACK) }
     }
 }
 
@@ -254,18 +294,5 @@ private fun Tiles(nav: DashNav, modifier: Modifier) {
         Tile("Vol –", Icons.Rounded.VolumeDown, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_DOWN) }
         Tile("Vol +", Icons.Rounded.VolumeUp, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_UP) }
         Tile("Go Home", Icons.Rounded.NearMe, Modifier.weight(1f).fillMaxHeight(), onClick = nav.goHome)
-    }
-}
-
-@Composable
-private fun BottomStrip(s: DashState, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.TwoWheeler, contentDescription = null, tint = Color(0xFF9FB4D6), modifier = Modifier.size(40.dp))
-        Spacer(Modifier.weight(1f))
-        Pill {
-            Text(if (s.usbPower) "USB power on" else "On battery", style = dashText(15.sp))
-            Box(Modifier.width(1.dp).height(18.dp).background(Color.White.copy(alpha = 0.25f)))
-            Text(if (s.link == LinkStatus.CONNECTED) "iPhone linked" else linkLabel(s), style = dashText(15.sp))
-        }
     }
 }

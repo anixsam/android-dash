@@ -43,7 +43,7 @@ import dev.anix.dash.ui.CallOverlay
 import dev.anix.dash.ui.DashNav
 import dev.anix.dash.ui.DashScreen
 import dev.anix.dash.ui.MapScreen
-import dev.anix.dash.ui.NotificationToast
+import dev.anix.dash.ui.NotificationBubbles
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
 import dev.anix.dash.ui.TurnPopup
@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
             val state by DashRepository.state.collectAsStateWithLifecycle()
             val hazeState = remember { HazeState() }
             val tick = resumeTick
-            val steps = remember(tick, state.link) { setupSteps() }
+            val steps = remember(tick, state.link, state.autoRoute) { setupSteps() }
             val needsSetup = steps.any { !it.step.done && it.required }
 
             Box(Modifier.fillMaxSize()) {
@@ -136,7 +136,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val call = state.call
-                val toast = state.toasts.lastOrNull()
                 if (call != null && !call.hidden) {
                     CallOverlay(
                         state, call,
@@ -146,11 +145,8 @@ class MainActivity : ComponentActivity() {
                             blurRadius = 22.dp,
                         )),
                     )
-                } else if (toast != null) {
-                    NotificationToast(
-                        toast,
-                        Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
+                } else if (state.toasts.isNotEmpty()) {
+                    NotificationBubbles(state.toasts, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
             }
         }
@@ -210,6 +206,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupSteps(): List<Check> {
+        val state = DashRepository.state.value
         val power = getSystemService(PowerManager::class.java)!!
         val listening = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         return listOf(
@@ -230,6 +227,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }, required = false),
+            Check(SetupStep(
+                "Start routes from messages",
+                if (state.autoRoute) "On: a location in a WhatsApp or Messages notification starts the route after a 6-second Cancel window."
+                else "Off: locations in messages show a Navigate button. Turn on to start the route by itself.",
+                state.autoRoute, if (state.autoRoute) "Turn off" else "Turn on",
+            ) { DashRepository.nav?.setAutoRoute(!state.autoRoute); resumeTick++ }, required = false),
             Check(SetupStep(
                 "Send places from the iPhone",
                 "In Shortcuts, make \"Send to Ride Dash\": Show in Share Sheet on, one action, Show Notification with the Shortcut Input. Share a place from Apple or Google Maps to it.",

@@ -27,6 +27,7 @@ import androidx.core.content.IntentCompat
 import dev.anix.dash.protocol.Ams
 import dev.anix.dash.protocol.Ancs
 import dev.anix.dash.protocol.LocationLinks
+import dev.anix.dash.state.ShareMode
 import dev.anix.dash.protocol.AncsCategory
 import dev.anix.dash.protocol.AncsCommands
 import dev.anix.dash.protocol.AncsEvent
@@ -575,9 +576,11 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         val message = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString(" · ")
         val text = "${n.title}\n${n.subtitle}\n${n.message}"
         val hasLocation = LocationLinks.hasLocation(text)
-        // A place sent with the "Send to Ride Dash" shortcut: route there without a tap.
-        if (hasLocation && n.appId == SHORTCUTS && !e.preExisting) {
-            DashRepository.nav?.openShared(text, auto = true)
+        // A place sent with the "Send to Ride Dash" shortcut, or any location when auto-start
+        // is on: route there without a tap, after a short Cancel window.
+        val auto = n.appId == SHORTCUTS || DashRepository.state.value.autoRoute
+        if (hasLocation && auto && !e.preExisting) {
+            DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
         }
         DashRepository.pushToast(
@@ -649,7 +652,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     override fun navigateFromNotification(uid: Long) {
         val text = sharedText.remove(uid) ?: return
         DashRepository.dismissToast(uid)
-        DashRepository.nav?.openShared(text)
+        DashRepository.nav?.openShared(text, ShareMode.NOW)
     }
 
     override fun media(command: RemoteCommand) {
