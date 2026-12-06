@@ -98,13 +98,15 @@ private fun ago(ms: Long): String {
 fun PhonesPanel(state: DashState, onClose: () -> Unit, onSettings: () -> Unit) {
     val none = remember { MutableInteractionSource() }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f))
             .clickable(interactionSource = none, indication = null, onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
+        // Solid, not glass: the list must stay readable over a busy map.
         GlassCard(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(20.dp)
                 .clickable(interactionSource = none, indication = null) {},
+            brush = androidx.compose.ui.graphics.SolidColor(DashColors.PanelDeep),
         ) {
             Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

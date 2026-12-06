@@ -140,7 +140,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
             }
 
             // Right-hand controls.
-            Column(Modifier.align(Alignment.TopEnd), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.align(Alignment.TopEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SquareButton(Icons.Rounded.MyLocation, "Recenter", highlighted = follow) { follow = true; recenter++ }
                 SquareButton(
                     if (state.voiceOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
@@ -368,7 +368,7 @@ private fun Note(text: String) {
 @Composable
 private fun SquareButton(icon: ImageVector, description: String, highlighted: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))
             .background(if (highlighted) DashColors.BlueDeep else DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),

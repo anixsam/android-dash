@@ -61,7 +61,7 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
             steps.forEach { StepRow(it) }
             DevicesCard(state, onBluetoothSettings)
         }
-        GlassCard(Modifier.weight(1f).fillMaxSize()) {
+        GlassCard(Modifier.weight(0.6f).fillMaxSize()) {
             Column(Modifier.padding(16.dp)) {
                 Text("Bluetooth log", style = dashText(18.sp, FontWeight.Bold))
                 Spacer(Modifier.height(8.dp))
@@ -96,16 +96,19 @@ private fun DisplayCard(state: DashState) {
 
 @Composable
 private fun Choice(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = dashText(17.sp), modifier = Modifier.width(90.dp))
-        options.forEachIndexed { i, o ->
-            val on = i == selected
-            Box(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (on) DashColors.BlueDeep else DashColors.Ink.copy(alpha = 0.08f))
-                    .clickable(role = Role.RadioButton) { onPick(i) },
-                contentAlignment = Alignment.Center,
-            ) { Text(o, style = dashText(17.sp, FontWeight.Bold, if (on) Color.White else DashColors.Text)) }
+    // Label above the options, so three options get the full card width.
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = dashText(16.sp, FontWeight.SemiBold, DashColors.TextQuiet))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { i, o ->
+                val on = i == selected
+                Box(
+                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) DashColors.BlueDeep else DashColors.Ink.copy(alpha = 0.08f))
+                        .clickable(role = Role.RadioButton) { onPick(i) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(o, style = dashText(16.sp, FontWeight.Bold, if (on) Color.White else DashColors.Text), maxLines = 1) }
+            }
         }
     }
 }
