@@ -14,6 +14,8 @@ import dev.anix.dash.protocol.OsrmParser
 import dev.anix.dash.protocol.PhotonParser
 import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.Route
+import dev.anix.dash.protocol.RouteLinks
+import dev.anix.dash.protocol.RouteStops
 import dev.anix.dash.protocol.SearchRank
 import dev.anix.dash.protocol.VoicePlanner
 import dev.anix.dash.state.DashRepository
@@ -143,20 +145,23 @@ class NavEngine(private val context: Context) : NavActions {
     override fun openShared(text: String, mode: ShareMode) {
         pendingJob?.cancel()
         pendingJob = scope.launch {
-            var found = LocationLinks.find(text)
-            if (found == null) {
+            var full = text
+            if (RouteLinks.find(text) == null && LocationLinks.find(text) == null) {
                 val short = LocationLinks.shortLink(text)
                 if (short != null) {
                     if (!online()) return@launch fail("That's a short Google link; it needs data to open.")
-                    found = runCatching { LocationLinks.find(Http.expand(short)) }.getOrNull()
+                    full = runCatching { Http.expand(short) }.getOrNull() ?: return@launch fail("Couldn't open that link.")
                 }
             }
+            // A whole route (start, stops, destination)?
+            RouteLinks.find(full)?.let { stops -> return@launch openSharedRoute(stops, mode) }
+            val found = LocationLinks.find(full)
             // Copy into locals: smart casts don't work on properties from the protocol module.
             val loc = found?.location
             val query = found?.query
             when {
                 loc != null -> {
-                    val label = found?.label ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
+                    val label = found?.label ?: full.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
                     val place = Place(label?.takeIf { it.isNotBlank() } ?: "Shared place",
                         "%.5f, %.5f".format(Locale.US, loc.lat, loc.lon), loc)
                     DashRepository.log("Shared place: ${place.name} ($mode)")
@@ -166,7 +171,7 @@ class NavEngine(private val context: Context) : NavActions {
                         return@launch
                     }
                     val at = if (mode == ShareMode.COUNTDOWN) System.currentTimeMillis() + AUTO_START_MS else null
-                    DashRepository.update { it.copy(pending = PendingPlace(place, at), openMapRequest = System.currentTimeMillis()) }
+                    DashRepository.update { it.copy(pending = PendingPlace(place, autoStartAtMs = at), openMapRequest = System.currentTimeMillis()) }
                     if (mode == ShareMode.COUNTDOWN) {
                         delay(AUTO_START_MS)
                         if (DashRepository.state.value.pending?.place == place) navigateTo(place)
@@ -186,6 +191,57 @@ class NavEngine(private val context: Context) : NavActions {
         DashRepository.update { it.copy(pending = PendingPlace(place)) }
     }
 
+    /**
+     * A shared route: find every stop (offline index first, then online search), drop a
+     * start that is where you already are, then preview or start it like a single place.
+     */
+    private suspend fun openSharedRoute(raw: List<RouteLinks.Stop>, mode: ShareMode) {
+        val here = DashRepository.state.value.position
+        var near = here
+        val places = ArrayList<Place>()
+        for ((i, stop) in raw.withIndex()) {
+            if (stop.isCurrentLocation) { if (i == 0) continue else return fail("A stop in that route is \"your location\"; I can't use that.") }
+            val place = resolveStop(stop, near) ?: return fail(
+                "Couldn't find \"${stop.name}\"" + if (online()) "." else " offline. Connect to data or download offline maps for that area.")
+            places += place
+            near = place.location
+        }
+        // The start only matters if it's somewhere else (ride there first); otherwise start from here.
+        if (raw.first().isCurrentLocation.not() && here != null && places.size > 1 &&
+            Geo.distance(here, places.first().location) < START_IS_HERE_M) places.removeAt(0)
+        if (places.isEmpty()) return fail("That route has no destination.")
+        val dest = places.last()
+        val stops = places.dropLast(1)
+        DashRepository.log("Shared route: ${places.joinToString(" → ") { it.name }} ($mode)")
+        when (mode) {
+            ShareMode.NOW -> {
+                DashRepository.update { it.copy(openMapRequest = System.currentTimeMillis()) }
+                navigateTo(dest, stops)
+            }
+            else -> {
+                val at = if (mode == ShareMode.COUNTDOWN) System.currentTimeMillis() + AUTO_START_MS else null
+                DashRepository.update { it.copy(pending = PendingPlace(dest, stops, at), openMapRequest = System.currentTimeMillis()) }
+                if (mode == ShareMode.COUNTDOWN) {
+                    delay(AUTO_START_MS)
+                    if (DashRepository.state.value.pending?.place == dest) navigateTo(dest, stops)
+                }
+            }
+        }
+    }
+
+    private fun resolveStop(stop: RouteLinks.Stop, near: LatLon?): Place? {
+        val name = stop.name
+        val loc = stop.location
+        if (loc != null) return Place(name ?: "%.5f, %.5f".format(Locale.US, loc.lat, loc.lon), name?.let { "" } ?: "Pinned point", loc)
+        if (name == null) return null
+        val local = runCatching { index.search(name) }.getOrDefault(emptyList())
+        val remote = if (online()) runCatching { photon(name, near) }.getOrNull().orEmpty() else emptyList()
+        // Names from Google often carry the area after a comma ("Marine Drive, Kochi"); match on the first part.
+        val best = SearchRank.merge(name, near, listOf(local, remote), limit = 1).firstOrNull()
+            ?: SearchRank.merge(name.substringBefore(','), near, listOf(local + runCatching { index.search(name.substringBefore(',')) }.getOrDefault(emptyList()), remote), limit = 1).firstOrNull()
+        return best?.copy(name = name.substringBefore(',').trim().ifEmpty { best.name })
+    }
+
     override fun cancelPending() {
         pendingJob?.cancel()
         DashRepository.update { it.copy(pending = null) }
@@ -197,7 +253,7 @@ class NavEngine(private val context: Context) : NavActions {
 
     // --- routing -------------------------------------------------------------
 
-    override fun navigateTo(place: Place) {
+    override fun navigateTo(place: Place, stops: List<Place>) {
         pendingJob?.cancel()
         DashRepository.update { it.copy(pending = null) }
         val from = DashRepository.state.value.position
@@ -206,7 +262,7 @@ class NavEngine(private val context: Context) : NavActions {
             return
         }
         remember(place)
-        requestRoute(from, place, reroute = false)
+        requestRoute(from, place, stops, reroute = false)
     }
 
     override fun stopNavigation() {
@@ -241,13 +297,13 @@ class NavEngine(private val context: Context) : NavActions {
         if (on) voice.say("Voice on")
     }
 
-    private fun requestRoute(from: LatLon, to: Place, reroute: Boolean) {
+    private fun requestRoute(from: LatLon, to: Place, stops: List<Place>, reroute: Boolean) {
         routeJob?.cancel()
         DashRepository.update {
             it.copy(routing = true, routeError = null, route = it.route?.copy(rerouting = reroute))
         }
         routeJob = scope.launch {
-            val (route, source, problem) = findRoute(from, to.location)
+            val (route, source, problem) = findRoute(listOf(from) + stops.map { it.location } + to.location, stops)
             if (route == null) {
                 DashRepository.update {
                     it.copy(routing = false, routeError = problem, route = it.route?.copy(rerouting = false))
@@ -259,7 +315,7 @@ class NavEngine(private val context: Context) : NavActions {
             offRouteFixes = 0; arrivedAtMs = 0
             lastRerouteMs = System.currentTimeMillis()
             DashRepository.update {
-                it.copy(routing = false, route = RouteState(to, route.points), navIcon = null, routeSource = source)
+                it.copy(routing = false, route = RouteState(to, route.points, stops = stops), navIcon = null, routeSource = source)
             }
             DashRepository.log("${if (reroute) "Rerouted" else "Route"} to ${to.name} ($source): ${route.steps.size} steps, ${Geo.formatDistance(route.distanceM)}")
             if (reroute) voice.say("Rerouting")
@@ -267,15 +323,15 @@ class NavEngine(private val context: Context) : NavActions {
         }
     }
 
-    /** Offline when the road files cover both ends, otherwise online; returns (route, source, error text). */
-    private fun findRoute(from: LatLon, to: LatLon): Triple<Route?, String, String> {
+    /** Offline when the road files cover every point, otherwise online; returns (route, source, error text). */
+    private fun findRoute(points: List<LatLon>, stops: List<Place>): Triple<Route?, String, String> {
         var offlineError: String? = null
-        if (router.covers(from, to)) {
-            router.route(from, to).onSuccess { return Triple(it, "offline", "") }
+        if (router.covers(points)) {
+            router.route(points).onSuccess { return Triple(RouteStops.addStops(it, stops.map { s -> s.name to s.location }), "offline", "") }
                 .onFailure { offlineError = it.message; DashRepository.log("Offline routing failed: ${it.message}") }
         }
         if (online()) {
-            val url = "$OSRM/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true"
+            val url = "$OSRM/" + points.joinToString(";") { "${it.lon},${it.lat}" } + "?overview=full&geometries=geojson&steps=true"
             runCatching { OsrmParser.parse(Http.get(url)) }.getOrNull()?.let { return Triple(it, "online", "") }
         }
         val msg = when {
@@ -294,6 +350,13 @@ class NavEngine(private val context: Context) : NavActions {
 
         if (s.offRouteM < OFF_ROUTE_M) planner.next(s, DashRepository.state.value.speedKmh?.toFloat())?.let(voice::say)
 
+        // A stop counts as reached within 60 m; reroutes then skip it.
+        val next = DashRepository.state.value.route?.stops?.firstOrNull()
+        if (next != null && Geo.distance(p, next.location) < STOP_REACHED_M) {
+            DashRepository.update { st -> st.copy(route = st.route?.let { r -> r.copy(stops = r.stops.drop(1)) }) }
+            DashRepository.log("Reached stop ${next.name}")
+        }
+
         if (s.arrived) {
             if (arrivedAtMs == 0L) arrivedAtMs = System.currentTimeMillis()
             else if (System.currentTimeMillis() - arrivedAtMs > 30_000) stopNavigation()
@@ -301,10 +364,11 @@ class NavEngine(private val context: Context) : NavActions {
         }
         // Reroute after 3 fixes (~3 s) more than 60 m off the line, at most every 15 s.
         offRouteFixes = if (s.offRouteM > OFF_ROUTE_M) offRouteFixes + 1 else 0
-        val dest = DashRepository.state.value.route?.destination ?: return
+        val current = DashRepository.state.value.route ?: return
+        val dest = current.destination
         if (offRouteFixes >= 3 && System.currentTimeMillis() - lastRerouteMs > 15_000 && routeJob?.isActive != true) {
             offRouteFixes = 0
-            requestRoute(p, dest, reroute = true)
+            requestRoute(p, dest, current.stops, reroute = true)
         }
     }
 
@@ -369,6 +433,8 @@ class NavEngine(private val context: Context) : NavActions {
         const val PHOTON = "https://photon.komoot.io/api/"
         const val OSRM = "https://router.project-osrm.org/route/v1/driving"
         const val OFF_ROUTE_M = 60.0
+        const val STOP_REACHED_M = 60.0
+        const val START_IS_HERE_M = 1_000.0
         const val KEY_HOME = "home"
         const val KEY_RECENTS = "recents"
         const val KEY_VOICE = "voice"

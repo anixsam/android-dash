@@ -22,21 +22,22 @@ class OfflineRouter(private val context: Context) {
     private val profileDir = File(context.filesDir, "brouter/profiles2").apply { mkdirs() }
 
     /** True when the road files for both ends are on the phone. */
-    fun covers(from: LatLon, to: LatLon): Boolean =
-        listOf(from, to).all { File(segmentDir, Segments.nameFor(it)).isFile }
+    /** True when the road files for every point are on the phone. */
+    fun covers(points: List<LatLon>): Boolean = points.all { File(segmentDir, Segments.nameFor(it)).isFile }
 
     fun hasAnyData(): Boolean = segmentDir.listFiles { f -> f.name.endsWith(".rd5") }?.isNotEmpty() == true
 
     /** Runs BRouter. Slow on long routes (a few seconds); call off the main thread. */
     @Synchronized
-    fun route(from: LatLon, to: LatLon): Result<Route> = runCatching {
+    /** A route through [points] in order (start, stops…, destination). */
+    fun route(points: List<LatLon>): Result<Route> = runCatching {
         installProfile()
         val rc = RoutingContext().apply {
             localFunction = File(profileDir, PROFILE).absolutePath
             turnInstructionMode = 2 // locus-style hints: includes exits and roundabouts
             keyValues = hashMapOf("vmax" to "70")
         }
-        val engine = RoutingEngine(null, null, segmentDir, listOf(node("from", from), node("to", to)), rc)
+        val engine = RoutingEngine(null, null, segmentDir, points.mapIndexed { i, p -> node("p$i", p) }, rc)
         engine.quite = true
         engine.doRun(45_000)
         engine.errorMessage?.let { error(it) }

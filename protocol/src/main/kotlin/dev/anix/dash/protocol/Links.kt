@@ -129,3 +129,65 @@ class VoicePlanner {
         else -> "${((m / 10).toInt() * 10).coerceAtLeast(10)} metres"
     }
 }
+
+/**
+ * A shared route: start, stops and destination, as found in Google Maps directions links
+ * (`/maps/dir/A/B/C`, `?api=1&origin=&waypoints=&destination=`, legacy `saddr`/`daddr`)
+ * and Apple Maps links (`saddr`, `daddr`). A stop with neither name nor location means
+ * "current location"; a stop with only a name needs a search to find it.
+ */
+object RouteLinks {
+    data class Stop(val name: String?, val location: LatLon?) {
+        val isCurrentLocation get() = name == null && location == null
+    }
+
+    /** The stops from start to destination (at least two), or null if [text] has no route link. */
+    fun find(text: String): List<Stop>? {
+        val url = Regex("""https?://[^\s<>"]+""").findAll(text).map { it.value.trimEnd('.', ',') }
+            .firstOrNull { "/maps/dir" in it || "saddr=" in it || "daddr=" in it || ("api=1" in it && "destination=" in it) }
+            ?: return null
+        val stops = googleDir(url) ?: params(url)
+        return stops?.takeIf { it.size >= 2 }
+    }
+
+    private fun googleDir(url: String): List<Stop>? {
+        val path = Regex("""/maps/dir/([^?#]*)""").find(url)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: return null
+        val segments = path.split('/').takeWhile { !it.startsWith("@") && !it.startsWith("data=") && !it.startsWith("am=") }
+        if (segments.isEmpty()) return null
+        val stops = segments.map(::stopOf).toMutableList()
+        // Named stops' coordinates sit in the data blob as !1d<lon>!2d<lat>, in order.
+        val coords = Regex("""!1d(-?\d+\.\d+)!2d(-?\d+\.\d+)""").findAll(url)
+            .map { LatLon(it.groupValues[2].toDouble(), it.groupValues[1].toDouble()) }.toList()
+        val named = stops.indices.filter { stops[it].location == null && stops[it].name != null }
+        if (coords.isNotEmpty()) named.zip(coords).forEach { (i, c) -> stops[i] = stops[i].copy(location = c) }
+        return stops
+    }
+
+    private fun params(url: String): List<Stop>? {
+        val q = url.substringAfter('?', "").substringBefore('#').split('&').mapNotNull {
+            val k = it.substringBefore('=', "")
+            if (k.isEmpty()) null else k.lowercase() to decode(it.substringAfter('='))
+        }.toMap()
+        val origin = q["origin"] ?: q["saddr"]
+        val dest = q["destination"] ?: q["daddr"] ?: return null
+        val via = q["waypoints"]?.split('|').orEmpty()
+        // Old-style daddr can chain stops: "A to:B to:C".
+        val chain = dest.split(Regex("""\s+to:""")).map { it.trim() }
+        return (listOf(origin.orEmpty()) + via + chain).map(::stopOf)
+    }
+
+    private fun stopOf(raw: String): Stop {
+        val s = decode(raw).trim()
+        if (s.isEmpty() || s.equals("My Location", true) || s.equals("Your location", true) || s.equals("Current Location", true)) {
+            return Stop(null, null)
+        }
+        val pair = Regex("""^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$""").find(s)
+        if (pair != null) {
+            val lat = pair.groupValues[1].toDouble(); val lon = pair.groupValues[2].toDouble()
+            if (lat in -90.0..90.0 && lon in -180.0..180.0) return Stop(null, LatLon(lat, lon))
+        }
+        return Stop(s, null)
+    }
+
+    private fun decode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s.replace('+', ' '))
+}

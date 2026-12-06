@@ -118,6 +118,13 @@ The corner button on the dash's map switches to a big map: the music card and ti
 step aside and a one-line player sits on the map. It turns on by itself when a
 route starts.
 
+**Whole routes**: share directions instead of a place (Google Maps: plan the route
+with stops, then Share; links like `/maps/dir/A/B/C` or `?api=1&origin=…&waypoints=…`,
+Apple Maps `saddr`/`daddr`). The dash finds every stop (offline index first, then
+online), shows "From here → 1. … → destination", and routes through the stops in order.
+A start that isn't where you are becomes the first stop; a start within 1 km is
+skipped. Stops count as reached within 60 m, and reroutes keep the ones still ahead.
+
 Google's short links (maps.app.goo.gl) need data to open; Apple Maps links and
 full Google links carry coordinates and work offline.
 

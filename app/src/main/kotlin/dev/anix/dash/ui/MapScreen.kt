@@ -95,6 +95,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                 nav?.preview(Place("Dropped pin", "%.5f, %.5f".format(Locale.US, p.lat, p.lon), p))
             },
             pin = pending?.place?.location,
+            stops = (pending?.stops ?: state.route?.stops.orEmpty()).map { it.location },
         )
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
@@ -250,6 +251,14 @@ private fun PendingCard(pending: PendingPlace, state: DashState, onGo: () -> Uni
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (pending.stops.isNotEmpty()) {
+            // A shared route: show the whole way.
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Route with ${pending.stops.size} stop${if (pending.stops.size > 1) "s" else ""}", style = dashText(15.sp, FontWeight.SemiBold, DashColors.TextQuiet))
+                StopLine("From here", DashColors.Blue)
+                pending.stops.forEachIndexed { i, s -> StopLine("${i + 1}. ${s.name}", DashColors.Ink) }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(place.name, style = dashText(20.sp, FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -262,10 +271,18 @@ private fun PendingCard(pending: PendingPlace, state: DashState, onGo: () -> Uni
             Text("Starting the route in $left s", style = dashText(16.sp, FontWeight.Bold, DashColors.Accent))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmallButton("Go", modifier = Modifier.weight(1f)) { onGo(); nav?.navigateTo(place) }
+            SmallButton("Go", modifier = Modifier.weight(1f)) { onGo(); nav?.navigateTo(place, pending.stops) }
             SmallButton("Set Home", outlined = true) { nav?.setHome(place) }
             SmallButton("Cancel", outlined = true) { nav?.cancelPending() }
         }
+    }
+}
+
+@Composable
+private fun StopLine(text: String, dot: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dot))
+        Text(text, style = dashText(16.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -298,7 +315,11 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, modifier: Modifier) {
             Text(" km/h", style = dashText(15.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 8.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(state.route?.destination?.name.orEmpty(), style = dashText(17.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val next = state.route?.stops?.firstOrNull()
+            Text(
+                if (next != null) "Next stop: ${next.name}" else state.route?.destination?.name.orEmpty(),
+                style = dashText(17.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 listOfNotNull(n?.remainingDistance, n?.remainingTime, n?.arrival?.let { "arrive $it" }).joinToString(" · "),
                 style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet),

@@ -63,6 +63,8 @@ data class RouteState(
     val destination: Place,
     val points: List<LatLon>,
     val rerouting: Boolean = false,
+    /** Stops still ahead, in order, before [destination]. */
+    val stops: List<Place> = emptyList(),
 )
 
 /**
@@ -99,6 +101,8 @@ data class OfflineState(
 /** A place that arrived from a share or a link, waiting to be confirmed or auto-started. */
 data class PendingPlace(
     val place: Place,
+    /** Stops on the way, in order (a shared route). */
+    val stops: List<Place> = emptyList(),
     /** When set, the route starts by itself at this time unless cancelled. */
     val autoStartAtMs: Long? = null,
 )

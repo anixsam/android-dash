@@ -59,6 +59,8 @@ fun DashMap(
     onLongPress: ((LatLon) -> Unit)? = null,
     /** A place being previewed (search result, shared link, dropped pin). */
     pin: LatLon? = null,
+    /** Stops on a shared route or the running one. */
+    stops: List<LatLon> = emptyList(),
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -113,6 +115,7 @@ fun DashMap(
                 s.addSource(GeoJsonSource(ROUTE))
                 s.addSource(GeoJsonSource(ME))
                 s.addSource(GeoJsonSource(PIN))
+                s.addSource(GeoJsonSource(STOPS))
                 s.addLayer(LineLayer("$ROUTE-casing", ROUTE).withProperties(
                     lineColor("#0B2E73"), lineWidth(11f),
                     lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
@@ -124,6 +127,10 @@ fun DashMap(
                 s.addLayer(CircleLayer(ME, ME).withProperties(
                     circleRadius(9f), circleColor("#2E7BFF"),
                     circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f),
+                ))
+                s.addLayer(CircleLayer(STOPS, STOPS).withProperties(
+                    circleRadius(8f), circleColor("#FFFFFF"),
+                    circleStrokeColor("#1F5FE0"), circleStrokeWidth(4f),
                 ))
                 s.addLayer(CircleLayer(PIN, PIN).withProperties(
                     circleRadius(11f), circleColor("#FFB020"),
@@ -149,6 +156,13 @@ fun DashMap(
         }
     }
 
+    LaunchedEffect(style, stops) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>(STOPS)?.setGeoJson(
+            FeatureCollection.fromFeatures(stops.map { org.maplibre.geojson.Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
+        )
+    }
+
     // The previewed place: show it and bring it into view.
     LaunchedEffect(style, pin) {
         val s = style ?: return@LaunchedEffect
@@ -160,7 +174,8 @@ fun DashMap(
             val here = position
             val update = if (here != null && !follow) {
                 CameraUpdateFactory.newLatLngBounds(
-                    LatLngBounds.Builder().include(LatLng(here.lat, here.lon)).include(LatLng(pin.lat, pin.lon)).build(), 160)
+                    LatLngBounds.Builder().include(LatLng(here.lat, here.lon)).include(LatLng(pin.lat, pin.lon))
+                        .apply { stops.forEach { include(LatLng(it.lat, it.lon)) } }.build(), 160)
             } else CameraUpdateFactory.newLatLngZoom(LatLng(pin.lat, pin.lon), 15.0)
             if (!follow) map?.animateCamera(update, 800)
         }
@@ -188,3 +203,4 @@ fun DashMap(
 private const val ROUTE = "route"
 private const val ME = "me"
 private const val PIN = "pin"
+private const val STOPS = "stops"

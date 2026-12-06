@@ -31,7 +31,8 @@ enum class ShareMode { PREVIEW, COUNTDOWN, NOW }
 interface NavActions {
     fun search(query: String)
     fun clearSearch()
-    fun navigateTo(place: Place)
+    /** Route to [place], through [stops] in order. */
+    fun navigateTo(place: Place, stops: List<Place> = emptyList())
     fun stopNavigation()
     fun setHome(place: Place)
     fun goHome()

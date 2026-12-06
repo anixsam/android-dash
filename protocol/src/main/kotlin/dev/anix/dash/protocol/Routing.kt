@@ -41,7 +41,15 @@ object OsrmParser {
             val legs = r.getJSONArray("legs")
             for (l in 0 until legs.length()) {
                 val s = legs.getJSONObject(l).getJSONArray("steps")
-                for (i in 0 until s.length()) add(step(s.getJSONObject(i)))
+                for (i in 0 until s.length()) {
+                    val st = step(s.getJSONObject(i))
+                    when {
+                        // Several legs = a route through stops: one depart, and "stop" arrivals between legs.
+                        st.maneuver == Maneuver.DEPART && l > 0 -> Unit
+                        st.maneuver == Maneuver.ARRIVE && l < legs.length() - 1 -> add(st.copy(instruction = "Stop ${l + 1} reached"))
+                        else -> add(st)
+                    }
+                }
             }
         }
         return Route(points, steps, r.getDouble("distance"), r.getDouble("duration"))
@@ -115,5 +123,35 @@ object PhotonParser {
                 .filterNot { it.isNullOrBlank() }.distinct().joinToString(", ")
             Place(name, detail, LatLon(lat = c.getDouble(1), lon = c.getDouble(0)))
         }
+    }
+}
+
+/** Adds "stop reached" steps to a route that has none for its intermediate stops (BRouter). */
+object RouteStops {
+    fun addStops(route: Route, stops: List<Pair<String, LatLon>>): Route {
+        if (stops.isEmpty() || route.points.size < 2) return route
+        val pts = route.points
+        fun nearestIndex(p: LatLon, from: Int): Int {
+            var best = from; var bestD = Double.MAX_VALUE
+            for (i in from until pts.size) {
+                val d = Geo.distance(p, pts[i])
+                if (d < bestD) { bestD = d; best = i }
+            }
+            return best
+        }
+        // Point index of every existing step and every stop, in route order.
+        var from = 0
+        val existing = route.steps.map { s -> nearestIndex(s.location, from).also { from = it } to s }
+        from = 0
+        val added = stops.mapIndexed { i, (name, loc) ->
+            val idx = nearestIndex(loc, from).also { from = it }
+            idx to RouteStep(Maneuver.ARRIVE, "Stop ${i + 1} reached: $name", pts[idx], 0.0, 0.0)
+        }
+        // Stops sort before a turn at the same point; "depart" stays first and the final arrive last.
+        val merged = (existing.mapIndexed { n, (i, s) -> Triple(i, if (n == 0) -1 else if (n == existing.lastIndex) 2 else 1, s) } +
+            added.map { (i, s) -> Triple(i, 0, s) })
+            .sortedWith(compareBy({ if (it.second == -1) Int.MIN_VALUE else if (it.second == 2) Int.MAX_VALUE else it.first }, { it.second }))
+            .map { it.third }
+        return route.copy(steps = merged)
     }
 }
