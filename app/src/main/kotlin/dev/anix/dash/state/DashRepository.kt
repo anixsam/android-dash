@@ -16,12 +16,14 @@ interface DashActions {
     fun declineCall(uid: Long)
     fun clearNotification(uid: Long)
     fun media(command: RemoteCommand)
-    /** Restart advertising and try the saved iPhone again. */
+    /** Restart advertising and try the saved phone again. */
     fun reconnect()
-    /** Make a phone from the paired list the one the dash connects to. */
+    /** Connect to a phone from the recent list now, and make it the one the dash reconnects to. */
     fun useDevice(address: String)
-    /** Stop using the saved iPhone. Unpairing itself happens in Android's Bluetooth settings. */
+    /** Stop using the saved phone. Unpairing itself happens in Android's Bluetooth settings. */
     fun forget()
+    /** Drop a phone from the recent list. */
+    fun forgetRecent(address: String)
 }
 
 /** What to do with a shared place: show it, start after a Cancel countdown, or start now. */

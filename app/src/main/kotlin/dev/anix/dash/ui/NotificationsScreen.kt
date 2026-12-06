@@ -78,7 +78,7 @@ fun NotificationsScreen(state: DashState, onBack: () -> Unit) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = DashColors.TextFaint, modifier = Modifier.size(64.dp))
                 Text("No notifications", style = dashText(22.sp, FontWeight.Bold, DashColors.TextQuiet))
-                Text("Messages from your iPhone show up here.", style = dashText(16.sp, FontWeight.Medium, DashColors.TextFaint))
+                Text("Messages from your phone show up here.", style = dashText(16.sp, FontWeight.Medium, DashColors.TextFaint))
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {

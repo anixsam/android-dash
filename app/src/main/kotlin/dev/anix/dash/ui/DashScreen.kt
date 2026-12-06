@@ -97,6 +97,7 @@ class DashNav(
     val goHome: () -> Unit,
     val openSetup: () -> Unit,
     val openApps: () -> Unit,
+    val openPhones: () -> Unit = {},
 )
 
 @Composable
@@ -115,7 +116,7 @@ fun DashScreen(state: DashState, nav: DashNav, modifier: Modifier = Modifier) {
 @Composable
 private fun DashLandscape(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TopBar(s)
+        TopBar(s, nav.openPhones)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Rail(nav, s.unread, vertical = true, modifier = Modifier.width(64.dp).fillMaxHeight())
             MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.weight(1f).fillMaxHeight())
@@ -132,7 +133,7 @@ private fun DashLandscape(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig
 @Composable
 private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TopBar(s)
+        TopBar(s, nav.openPhones)
         MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.fillMaxWidth().weight(1f))
         if (!bigMap) {
             MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
@@ -143,7 +144,7 @@ private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig:
 }
 
 @Composable
-private fun TopBar(s: DashState) {
+private fun TopBar(s: DashState, openPhones: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
     // Time and date on one line, so nothing is clipped on a short landscape screen.
@@ -159,21 +160,34 @@ private fun TopBar(s: DashState) {
         }
         Spacer(Modifier.weight(1f))
         val linked = s.link == LinkStatus.CONNECTED
-        Icon(
-            if (s.link == LinkStatus.BLUETOOTH_OFF) Icons.Rounded.BluetoothDisabled else Icons.Rounded.Bluetooth,
-            contentDescription = null, tint = if (linked) Color(0xFF5AA2FF) else DashColors.TextFaint, modifier = Modifier.size(20.dp),
-        )
-        Text(linkLabel(s), style = dashText(17.sp), modifier = Modifier.padding(start = 6.dp))
+        // Tap the phone status to pick a recent phone.
+        Row(
+            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = openPhones)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (s.link == LinkStatus.BLUETOOTH_OFF) Icons.Rounded.BluetoothDisabled else Icons.Rounded.Bluetooth,
+                contentDescription = null, tint = if (linked) Color(0xFF5AA2FF) else DashColors.TextFaint, modifier = Modifier.size(20.dp),
+            )
+            Text(linkLabel(s), style = dashText(17.sp), modifier = Modifier.padding(start = 6.dp))
+            val phoneBattery = s.phoneBattery
+            if (linked && phoneBattery != null) {
+                Text(
+                    " $phoneBattery%", style = dashText(17.sp, color = if (phoneBattery <= 15) Color(0xFFFF6B5A) else DashColors.Text),
+                )
+            }
+        }
         Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(22.dp).background(DashColors.Ink.copy(alpha = 0.25f)))
-        Text(if (s.usbPower) "USB · ${s.batteryPct}%" else "${s.batteryPct}%", style = dashText(17.sp))
+        Text("Dash " + if (s.usbPower) "USB · ${s.batteryPct}%" else "${s.batteryPct}%", style = dashText(17.sp))
     }
 }
 
 private fun linkLabel(s: DashState) = when (s.link) {
-    LinkStatus.CONNECTED -> "iPhone"
+    LinkStatus.CONNECTED -> "Phone"
     LinkStatus.PAIRING -> "Pairing…"
     LinkStatus.CONNECTING -> "Connecting…"
-    LinkStatus.WAITING_FOR_IPHONE -> "No iPhone"
+    LinkStatus.WAITING_FOR_PHONE -> "No phone"
     LinkStatus.BLUETOOTH_OFF -> "Bluetooth off"
 }
 
@@ -290,7 +304,7 @@ private fun MusicCard(m: MediaInfo, modifier: Modifier, big: Boolean = false) {
                 ArtTile(size = 60.dp)
                 Column(Modifier.weight(1f)) {
                     Text(m.title.ifEmpty { "Nothing playing" }, style = dashText(22.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOf(m.artist, m.player.ifEmpty { "iPhone" }).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val sub = listOf(m.artist, m.player.ifEmpty { "Phone" }).filter { it.isNotEmpty() }.joinToString(" · ")
                     Text(sub, style = dashText(16.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

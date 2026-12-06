@@ -182,7 +182,7 @@ private fun CallerText(call: CallInfo, modifier: Modifier, center: Boolean) {
             call.caller, style = numberText(54.sp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (center) TextAlign.Center else TextAlign.Start,
         )
-        Text("${call.detail} · from your iPhone", style = dashText(19.sp, FontWeight.Medium, DashColors.TextQuiet))
+        Text("${call.detail} · from your phone", style = dashText(19.sp, FontWeight.Medium, DashColors.TextQuiet))
         Pill(Modifier.padding(top = 6.dp), background = DashColors.Ink.copy(alpha = 0.08f)) {
             Icon(Icons.Rounded.Headset, contentDescription = null, tint = Color(0xFF8CC4FF), modifier = Modifier.size(20.dp))
             Text("Answers in your helmet", style = dashText(15.sp, color = DashColors.TextQuiet))

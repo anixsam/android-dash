@@ -111,38 +111,22 @@ private fun DevicesCard(state: DashState, onBluetoothSettings: () -> Unit) {
     val actions = DashRepository.actions
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("iPhone connection", style = dashText(18.sp, FontWeight.Bold))
+            Text("Phone connection", style = dashText(18.sp, FontWeight.Bold))
             Text(
-                "Status: ${state.link.label()}${state.iphoneName?.let { " · $it" } ?: ""}" +
-                    if (state.advertising) " · visible to iPhones" else "",
+                "Status: ${state.link.label()}${state.phoneName?.let { " · $it" } ?: ""}" +
+                    (state.phoneBattery?.let { " · battery $it%" } ?: "") +
+                    if (state.advertising) " · visible to phones" else "",
                 style = dashText(15.sp),
             )
-            if (state.bonded.isEmpty()) {
-                Text("No paired phones yet.", style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet))
-            }
-            state.bonded.forEach { d ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(d.name, style = dashText(16.sp, FontWeight.Bold))
-                        Text(
-                            when {
-                                d.isLinked -> "Connected"
-                                d.isSaved -> "Saved, not connected"
-                                else -> "Paired"
-                            },
-                            style = dashText(14.sp, FontWeight.Medium, if (d.isLinked) DashColors.AcceptGlow else DashColors.TextQuiet),
-                        )
-                    }
-                    if (!d.isLinked) Button("Use this") { actions?.useDevice(d.address) }
-                }
-            }
+            Text("Recent phones", style = dashText(15.sp, FontWeight.Bold, DashColors.TextQuiet))
+            PhoneList(state)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button("Reconnect") { actions?.reconnect() }
                 Button("Forget") { actions?.forget() }
                 Button("Bluetooth settings", onBluetoothSettings)
             }
             Text(
-                "New iPhone: keep this screen open, then on the iPhone go to Settings › Bluetooth, " +
+                "New phone: keep this screen open, then on the phone go to Settings › Bluetooth, " +
                     "tap this phone under Other Devices, confirm the code on both phones and allow " +
                     "\"Share System Notifications\". To unpair completely, use Bluetooth settings on both phones.",
                 style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet),
@@ -153,7 +137,7 @@ private fun DevicesCard(state: DashState, onBluetoothSettings: () -> Unit) {
 
 private fun LinkStatus.label() = when (this) {
     LinkStatus.BLUETOOTH_OFF -> "Bluetooth is off"
-    LinkStatus.WAITING_FOR_IPHONE -> "Waiting for the iPhone"
+    LinkStatus.WAITING_FOR_PHONE -> "Waiting for the phone"
     LinkStatus.CONNECTING -> "Connecting"
     LinkStatus.PAIRING -> "Pairing"
     LinkStatus.CONNECTED -> "Connected"

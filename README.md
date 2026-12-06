@@ -86,17 +86,39 @@ the offline area are routed by the public OSRM server.
 
 - **On the dash phone**: Share from Google Maps (or open a map link / `geo:` link)
   and pick Ride Dash. The place opens with **Go**.
-- **From the iPhone**: make a Shortcut "Send to Ride Dash" with Show in Share Sheet
-  on and one action, *Show Notification* with the Shortcut Input. Share a place
-  from Apple Maps or Google Maps to it: the notification reaches the dash, which
-  starts the route after a 6-second Cancel window.
+- **From the phone (quiet, recommended)**: make a Shortcut "Send to Ride Dash" with
+  *Show in Share Sheet* on (accepts URLs, Text, Maps) and these actions:
+  1. *Get URLs from Input* (Shortcut Input)
+  2. *Expand URL* (so the dash needs no data for short links)
+  3. *Text*: `{"rd":1,"url":"` + Expanded URL + `"}`
+  4. *Show Notification*: title `Ride Dash`, body the Text.
+
+  The `"rd"` marks the notification as data: the dash never shows it as a bubble,
+  clears it on the phone straight away, and starts the route after a 6-second Cancel
+  window. Add `"go":true` to start at once, `"go":false` to only show it.
+  To stop the phone itself buzzing: Settings › Notifications › Shortcuts, turn off
+  Sounds and Banners but keep Notification Centre on (the dash only gets
+  notifications that reach Notification Centre).
+- **Data format**, for your own Shortcuts:
+  `{"rd":1, "from":…, "via":[…], "to":…, "go":true}`. Each place is `[lat, lon]`,
+  `[lat, lon, "Name"]`, `{"lat":…, "lon":…, "name":…}` or a name / address to look up.
+  `from` is optional (defaults to here). `url` can carry a Maps link instead of `to`.
+- **Simple version**: one action, *Show Notification* with the Shortcut Input. The
+  place shows as a normal notification and still starts the route.
 - **From a chat**: a WhatsApp or Messages notification with a map link gets a
   **Go** button on its bubble that starts the route at once. Turn on *Start routes
   from messages* on the setup screen to start them without a tap (6-second Cancel window).
 
+### Phones
+
+Tap the phone status in the top bar (it shows the phone's battery while connected)
+to see recent phones, newest first, and **Connect** to any of them. The same list is
+in Settings. A phone that has never paired can't appear: pair it once from the
+phone's Settings › Bluetooth.
+
 ### Notifications
 
-iPhone notifications float as bubbles in the top-right corner, newest on top. Swipe
+Phone notifications float as bubbles in the top-right corner, newest on top. Swipe
 one sideways or up to dismiss it; tap it to expand it (its timer stops) and show
 Clear / Dismiss.
 
@@ -142,7 +164,7 @@ protocol/   Pure Kotlin: ANCS/AMS byte formats, reply reassembly, Maps text pars
             Unit tested on the JVM: ./gradlew :protocol:test
 brouter/    BRouter routing core (MIT), vendored unchanged; see brouter/README.md
 app/        Android app
-  ble/        IphoneLink (advertise, GATT server, GATT client, ANCS + AMS), GattQueue
+  ble/        PhoneLink (advertise, GATT server, GATT client, ANCS + AMS), GattQueue
   service/    DashService: foreground service that owns Bluetooth, GPS and battery
   location/   SpeedTracker: GPS speed at 1 Hz, smoothed
   nav/        NavEngine (search, routing, guidance, rerouting), OfflineRouter (BRouter), Voice

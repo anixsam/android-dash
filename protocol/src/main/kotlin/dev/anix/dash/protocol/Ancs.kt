@@ -42,7 +42,7 @@ enum class NotificationAttr(val id: Int, val maxLen: Int = 0) {
     APP_IDENTIFIER(0),
     TITLE(1, 64),
     SUBTITLE(2, 64),
-    MESSAGE(3, 400), // long enough for a full map link
+    MESSAGE(3, 1000), // long enough for a full map link or a Ride Dash data message
     MESSAGE_SIZE(4),
     DATE(5),
     POSITIVE_ACTION_LABEL(6),

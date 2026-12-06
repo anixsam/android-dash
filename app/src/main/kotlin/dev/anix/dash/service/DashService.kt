@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import dev.anix.dash.MainActivity
 import dev.anix.dash.R
-import dev.anix.dash.ble.IphoneLink
+import dev.anix.dash.ble.PhoneLink
 import dev.anix.dash.location.SpeedTracker
 import dev.anix.dash.nav.NavEngine
 import androidx.lifecycle.lifecycleScope
@@ -33,7 +33,7 @@ import dev.anix.dash.state.DashRepository
 class DashService : LifecycleService() {
 
     private lateinit var thread: HandlerThread
-    private lateinit var link: IphoneLink
+    private lateinit var link: PhoneLink
     private lateinit var speed: SpeedTracker
     private lateinit var nav: NavEngine
     private lateinit var overlay: TurnOverlay
@@ -43,7 +43,7 @@ class DashService : LifecycleService() {
         startInForeground()
         thread = HandlerThread("dash-ble").apply { start() }
         val handler = Handler(thread.looper)
-        link = IphoneLink(this, handler)
+        link = PhoneLink(this, handler)
         speed = SpeedTracker(this, thread.looper)
         nav = NavEngine(this).also { it.start() }
         overlay = TurnOverlay(this)
@@ -60,7 +60,7 @@ class DashService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_FORGET_IPHONE) Handler(thread.looper).post { link.forget() }
+        if (intent?.action == ACTION_FORGET_PHONE) Handler(thread.looper).post { link.forget() }
         return START_STICKY
     }
 
@@ -106,13 +106,13 @@ class DashService : LifecycleService() {
     companion object {
         private const val CHANNEL = "dash"
         private const val NOTIFICATION_ID = 1
-        const val ACTION_FORGET_IPHONE = "dev.anix.dash.FORGET_IPHONE"
+        const val ACTION_FORGET_PHONE = "dev.anix.dash.FORGET_PHONE"
 
         fun start(context: Context) =
             ContextCompat.startForegroundService(context, Intent(context, DashService::class.java))
 
         fun forgetIphone(context: Context) = context.startService(
-            Intent(context, DashService::class.java).setAction(ACTION_FORGET_IPHONE)
+            Intent(context, DashService::class.java).setAction(ACTION_FORGET_PHONE)
         )
     }
 }

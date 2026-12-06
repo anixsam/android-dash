@@ -15,6 +15,7 @@ import dev.anix.dash.protocol.PhotonParser
 import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.Route
 import dev.anix.dash.protocol.RouteLinks
+import dev.anix.dash.protocol.RideData
 import dev.anix.dash.protocol.RouteStops
 import dev.anix.dash.protocol.SearchRank
 import dev.anix.dash.protocol.VoicePlanner
@@ -145,9 +146,14 @@ class NavEngine(private val context: Context) : NavActions {
     override fun openShared(text: String, mode: ShareMode) {
         pendingJob?.cancel()
         pendingJob = scope.launch {
-            var full = text
-            if (RouteLinks.find(text) == null && LocationLinks.find(text) == null) {
-                val short = LocationLinks.shortLink(text)
+            // Data from the Shortcut: a ready-made route, or a link to open like any other.
+            val data = RideData.find(text)
+            val dataStops = data?.stops
+            if (dataStops != null) return@launch openSharedRoute(dataStops, mode)
+            val dataUrl = data?.url
+            var full = dataUrl ?: text
+            if (RouteLinks.find(full) == null && LocationLinks.find(full) == null) {
+                val short = LocationLinks.shortLink(full)
                 if (short != null) {
                     if (!online()) return@launch fail("That's a short Google link; it needs data to open.")
                     full = runCatching { Http.expand(short) }.getOrNull() ?: return@launch fail("Couldn't open that link.")

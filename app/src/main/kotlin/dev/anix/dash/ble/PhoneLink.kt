@@ -27,6 +27,7 @@ import androidx.core.content.IntentCompat
 import dev.anix.dash.protocol.Ams
 import dev.anix.dash.protocol.Ancs
 import dev.anix.dash.protocol.LocationLinks
+import dev.anix.dash.protocol.RideData
 import dev.anix.dash.state.ShareMode
 import dev.anix.dash.protocol.AncsCategory
 import dev.anix.dash.protocol.AncsCommands
@@ -56,7 +57,7 @@ import java.util.UUID
  * Every callback is moved onto [handler]'s thread, so all state below is single-threaded.
  */
 @SuppressLint("MissingPermission") // DashService only starts once Bluetooth permissions are granted.
-class IphoneLink(private val context: Context, private val handler: Handler) : DashActions {
+class PhoneLink(private val context: Context, private val handler: Handler) : DashActions {
 
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val adapter: BluetoothAdapter? = manager?.adapter
@@ -112,8 +113,8 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         openServer()
         startAdvertising()
         // On later rides the bond exists: also try to reach the iPhone directly.
-        savedIphone()?.let { connectClient(it, autoConnect = true) }
-        if (client == null) setLink(LinkStatus.WAITING_FOR_IPHONE)
+        savedPhone()?.let { connectClient(it, autoConnect = true) }
+        if (client == null) setLink(LinkStatus.WAITING_FOR_PHONE)
     }
 
     /**
@@ -162,7 +163,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             handler.post {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
-                    log("iPhone connected to us: ${device.name ?: device.address}")
+                    log("Phone connected to us: ${device.name ?: device.address}")
                     connectClient(device, autoConnect = false)
                 }
             }
@@ -233,7 +234,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             if (current.device.address == device.address) return
             closeClient()
         }
-        setLink(if (autoConnect) LinkStatus.WAITING_FOR_IPHONE else LinkStatus.CONNECTING, device.name)
+        setLink(if (autoConnect) LinkStatus.WAITING_FOR_PHONE else LinkStatus.CONNECTING, device.name)
         client = device.connectGatt(context, autoConnect, clientCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -270,6 +271,22 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
                 if (ch.uuid == Ancs.CONTROL_POINT) handler.post { if (inFlight != null) ancsDone() }
             }
             queue.completed()
+        }
+
+        // Android 13+
+        override fun onCharacteristicRead(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) { val copy = value.copyOf(); handler.post { onNotify(ch.uuid, copy) } }
+            queue.completed()
+        }
+
+        // Android 12
+        @Deprecated("Android 12 path")
+        override fun onCharacteristicRead(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && status == BluetoothGatt.GATT_SUCCESS) {
+                @Suppress("DEPRECATION") val copy = ch.value?.copyOf()
+                if (copy != null) handler.post { onNotify(ch.uuid, copy) }
+                queue.completed()
+            }
         }
 
         // Android 13+
@@ -316,16 +333,16 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         val ancs = gatt.getService(Ancs.SERVICE)
         val ams = gatt.getService(Ams.SERVICE)
         if (ancs == null) {
-            log("No ANCS on the iPhone. Check Settings › Bluetooth › (i) › Share System Notifications.")
+            log("No ANCS on the phone. Check Settings › Bluetooth › (i) › Share System Notifications.")
         } else {
             controlPoint = ancs.getCharacteristic(Ancs.CONTROL_POINT)
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
             subscribe(gatt, ancs.getCharacteristic(Ancs.NOTIFICATION_SOURCE))
-            log("Notifications: subscribed. New iPhone notifications will show here.")
+            log("Notifications: subscribed. New phone notifications will show here.")
         }
         if (ams == null) {
-            log("No AMS on the iPhone: music controls are off")
+            log("No AMS on the phone: music controls are off")
         } else {
             remoteCommand = ams.getCharacteristic(Ams.REMOTE_COMMAND)
             val entityUpdate = ams.getCharacteristic(Ams.ENTITY_UPDATE)
@@ -334,7 +351,15 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             write(gatt, entityUpdate, Ams.SUBSCRIBE_PLAYER, "subscribe player")
             write(gatt, entityUpdate, Ams.SUBSCRIBE_TRACK, "subscribe track")
         }
-        prefs.edit().putString(KEY_IPHONE, gatt.device.address).apply()
+        // Battery Service: iOS shares its level with paired accessories.
+        gatt.getService(BATTERY_SERVICE)?.getCharacteristic(BATTERY_LEVEL)?.let { level ->
+            subscribe(gatt, level)
+            queue.enqueue("read battery") {
+                @Suppress("DEPRECATION") gatt.readCharacteristic(level)
+            }
+        } ?: log("No battery service on the phone")
+        prefs.edit().putString(KEY_PHONE, gatt.device.address).apply()
+        rememberRecent(gatt.device)
         setLink(LinkStatus.CONNECTED, gatt.device.name)
     }
 
@@ -373,12 +398,13 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
 
     private fun onLinkLost() {
         closeClient()
+        DashRepository.update { it.copy(phoneBattery = null) }
         DashRepository.update { it.copy(call = null, toasts = emptyList()) } // UIDs don't survive a reconnect
         DashRepository.inboxLinkLost()
-        setLink(LinkStatus.WAITING_FOR_IPHONE)
+        setLink(LinkStatus.WAITING_FOR_PHONE)
         if (adapter?.isEnabled == true) {
             startAdvertising()
-            savedIphone()?.let { connectClient(it, autoConnect = true) }
+            savedPhone()?.let { connectClient(it, autoConnect = true) }
         }
     }
 
@@ -408,18 +434,18 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         }
     }
 
-    private fun savedIphone(): BluetoothDevice? {
-        val address = prefs.getString(KEY_IPHONE, null) ?: return null
+    private fun savedPhone(): BluetoothDevice? {
+        val address = prefs.getString(KEY_PHONE, null) ?: return null
         val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull() ?: return null
         return device.takeIf { it.bondState == BluetoothDevice.BOND_BONDED }
     }
 
     override fun forget() {
         handler.post {
-            log("Forgot the saved iPhone")
-            prefs.edit().remove(KEY_IPHONE).apply()
+            log("Forgot the saved phone")
+            prefs.edit().remove(KEY_PHONE).apply()
             closeClient()
-            setLink(LinkStatus.WAITING_FOR_IPHONE)
+            setLink(LinkStatus.WAITING_FOR_PHONE)
             refreshBonded()
         }
     }
@@ -438,7 +464,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         handler.post {
             val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull() ?: return@post
             log("Using ${device.name ?: address}")
-            prefs.edit().putString(KEY_IPHONE, address).apply()
+            prefs.edit().putString(KEY_PHONE, address).apply()
             closeClient()
             connectClient(device, autoConnect = false)
             refreshBonded()
@@ -446,22 +472,61 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     }
 
     /**
-     * Lists phones already paired with the dash phone. An iPhone that has never paired
-     * can't be listed: iPhones don't advertise themselves, so pairing always
-     * starts from the iPhone's Settings › Bluetooth.
+     * Phones the dash connected to before (newest first), plus any other phone paired with it.
+     * A phone that has never paired can't be listed: iPhones don't advertise themselves, so the
+     * first pairing always starts from the phone's Settings › Bluetooth.
      */
     private fun refreshBonded() {
-        val saved = prefs.getString(KEY_IPHONE, null)
+        val saved = prefs.getString(KEY_PHONE, null)
         val linked = client?.device?.address?.takeIf { DashRepository.state.value.link == LinkStatus.CONNECTED }
-        val list = runCatching { adapter?.bondedDevices.orEmpty() }.getOrDefault(emptySet())
+        val bonded = runCatching { adapter?.bondedDevices.orEmpty() }.getOrDefault(emptySet())
             .filter { it.type == BluetoothDevice.DEVICE_TYPE_LE || it.type == BluetoothDevice.DEVICE_TYPE_DUAL }
-            .map { BondedDevice(it.name ?: it.address, it.address, it.address == linked, it.address == saved) }
-            .sortedWith(compareByDescending<BondedDevice> { it.isLinked }.thenByDescending { it.isSaved }.thenBy { it.name })
+            .associateBy { it.address }
+        val recent = recentPhones()
+        val list = (recent.map { it.address } + bonded.keys).distinct().map { address ->
+            val r = recent.firstOrNull { it.address == address }
+            val name = bonded[address]?.name ?: r?.name ?: address
+            BondedDevice(
+                name = name, address = address, isLinked = address == linked, isSaved = address == saved,
+                lastConnectedMs = r?.atMs ?: 0L, paired = address in bonded,
+            )
+        }.sortedWith(
+            compareByDescending<BondedDevice> { it.isLinked }.thenByDescending { it.lastConnectedMs }
+                .thenByDescending { it.isSaved }.thenBy { it.name },
+        )
         DashRepository.update { it.copy(bonded = list) }
     }
 
+    private data class Recent(val address: String, val name: String, val atMs: Long)
+
+    private fun recentPhones(): List<Recent> =
+        prefs.getString(KEY_RECENT, null).orEmpty().lines().mapNotNull { line ->
+            val p = line.split('\t')
+            if (p.size < 3) null else Recent(p[0], p[1], p[2].toLongOrNull() ?: 0L)
+        }
+
+    private fun rememberRecent(device: BluetoothDevice) {
+        val name = (device.name ?: device.address).replace('\t', ' ').replace('\n', ' ')
+        val list = listOf(Recent(device.address, name, System.currentTimeMillis())) +
+            recentPhones().filter { it.address != device.address }
+        prefs.edit().putString(
+            KEY_RECENT, list.take(MAX_RECENT).joinToString("\n") { "${it.address}\t${it.name}\t${it.atMs}" },
+        ).apply()
+    }
+
+    override fun forgetRecent(address: String) {
+        handler.post {
+            prefs.edit().putString(
+                KEY_RECENT,
+                recentPhones().filter { it.address != address }.joinToString("\n") { "${it.address}\t${it.name}\t${it.atMs}" },
+            ).apply()
+            if (prefs.getString(KEY_PHONE, null) == address) prefs.edit().remove(KEY_PHONE).apply()
+            refreshBonded()
+        }
+    }
+
     private fun setLink(status: LinkStatus, name: String? = null) {
-        DashRepository.update { it.copy(link = status, iphoneName = name ?: it.iphoneName) }
+        DashRepository.update { it.copy(link = status, phoneName = name ?: it.phoneName) }
         refreshBonded()
     }
 
@@ -474,6 +539,10 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             Ancs.NOTIFICATION_SOURCE -> NotificationSourceEvent.parse(value)?.let(::onAncsEvent)
             Ancs.DATA_SOURCE -> assembler.feed(value)?.let { reply -> onAncsReply(reply); ancsDone() }
             Ams.ENTITY_UPDATE -> EntityUpdate.parse(value)?.let(::onEntityUpdate)
+            BATTERY_LEVEL -> value.firstOrNull()?.let { b ->
+                val pct = (b.toInt() and 0xFF).coerceIn(0, 100)
+                DashRepository.update { it.copy(phoneBattery = pct) }
+            }
             Ams.REMOTE_COMMAND -> {
                 val supported = RemoteCommand.parseSupported(value)
                 DashRepository.update { it.copy(media = it.media.copy(supported = supported)) }
@@ -552,7 +621,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
                     else -> {
                         val name = appNames[reply.appId]
                         if (name != null || reply.appId.isEmpty()) {
-                            toast(reply, name ?: "iPhone")
+                            toast(reply, name ?: "Phone")
                         } else {
                             val waiting = waitingForName.getOrPut(reply.appId) { mutableListOf() }
                             if (waiting.isEmpty()) ancsRequests.addFirst(AncsRequest.AppName(reply.appId))
@@ -577,6 +646,20 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         }
         val message = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString(" · ")
         val text = "${n.title}\n${n.subtitle}\n${n.message}"
+        // A route sent as data ({"rd":1,…}) by the Shortcut: act on it, never show it, and
+        // clear it on the phone so it doesn't pile up there.
+        if (RideData.isData(text)) {
+            if (e.hasNegativeAction) write(client, controlPoint, AncsCommands.performAction(n.uid, Ancs.ACTION_NEGATIVE), "clear data ${n.uid}")
+            if (e.preExisting) return
+            val msg = RideData.find(text)
+            if (msg == null) {
+                log("Ride Dash data message couldn't be read: ${n.message.take(80)}")
+                return
+            }
+            val mode = when (msg.go) { true -> ShareMode.NOW; false -> ShareMode.PREVIEW; null -> ShareMode.COUNTDOWN }
+            DashRepository.nav?.openShared(text, mode)
+            return
+        }
         val hasLocation = LocationLinks.hasLocation(text)
         // A place sent with the "Send to Ride Dash" shortcut, or any location when auto-start
         // is on: route there without a tap, after a short Cancel window.
@@ -655,12 +738,16 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     }
 
     companion object {
+        private val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
+        private val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private val DASH_SERVICE: UUID = UUID.fromString("6D61D7A0-6C1A-4B5E-9B7E-2D0F5A11DA5E")
         private val DASH_INFO: UUID = UUID.fromString("6D61D7A1-6C1A-4B5E-9B7E-2D0F5A11DA5E")
-        private const val KEY_IPHONE = "iphone_address"
+        private const val KEY_PHONE = "iphone_address"
         private const val SHORTCUTS = "com.apple.shortcuts"
         private const val KEY_RENAMED = "bt_renamed"
+        private const val KEY_RECENT = "recent_phones"
+        private const val MAX_RECENT = 6
         const val DEVICE_NAME = "Ride Dash"
         private const val ANCS_TIMEOUT_MS = 3_000L
     }

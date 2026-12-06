@@ -45,6 +45,7 @@ import dev.anix.dash.ui.DashScreen
 import dev.anix.dash.ui.MapScreen
 import dev.anix.dash.ui.NotificationBubbles
 import dev.anix.dash.ui.NotificationsScreen
+import dev.anix.dash.ui.PhonesPanel
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
 import dev.anix.dash.ui.TurnPopup
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
             goHome = ::goHome,
             openSetup = { showSetup = true },
             openApps = ::openOtherLauncher,
+            openPhones = { showPhones = true },
         )
 
         setContent {
@@ -132,6 +134,10 @@ class MainActivity : ComponentActivity() {
                     } else {
                         DashScreen(state, nav)
                     }
+                }
+                if (showPhones && !showSetup && !showMap && !showInbox) {
+                    BackHandler { showPhones = false }
+                    PhonesPanel(state, onClose = { showPhones = false }, onSettings = { showPhones = false; showSetup = true })
                 }
 
                 // The setup screen has no map: float the turn card over it while routing.
@@ -162,6 +168,8 @@ class MainActivity : ComponentActivity() {
     private var showSetup by mutableStateOf(false)
     private var showMap by mutableStateOf(false)
     private var showInbox by mutableStateOf(false)
+
+    private var showPhones by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
@@ -219,13 +227,13 @@ class MainActivity : ComponentActivity() {
         return listOf(
             Check(SetupStep(
                 "Bluetooth, location and notifications",
-                "Needed to talk to the iPhone and read GPS speed.",
+                "Needed to talk to the phone and read GPS speed.",
                 hasPermissions(), if (hasPermissions()) null else "Allow",
             ) { permissionLauncher.launch(runtimePermissions) }, required = true),
             Check(SetupStep(
-                "iPhone notifications",
+                "Phone notifications",
                 if (state.inbox.isNotEmpty()) "Arriving. They also come through in Focus modes like Driving."
-                else "None yet. On the iPhone: Settings › Bluetooth › Ride Dash (i) › turn on Share System Notifications. Then send yourself a test message; the log on the right shows each one.",
+                else "None yet. On the phone: Settings › Bluetooth › Ride Dash (i) › turn on Share System Notifications. Then send yourself a test message; the log on the right shows each one.",
                 state.inbox.isNotEmpty(), null,
             ) {}, required = false),
             Check(SetupStep(
@@ -247,8 +255,8 @@ class MainActivity : ComponentActivity() {
                 state.autoRoute, if (state.autoRoute) "Turn off" else "Turn on",
             ) { DashRepository.nav?.setAutoRoute(!state.autoRoute); resumeTick++ }, required = false),
             Check(SetupStep(
-                "Send places from the iPhone",
-                "In Shortcuts, make \"Send to Ride Dash\": Show in Share Sheet on, one action, Show Notification with the Shortcut Input. Share a place from Apple or Google Maps to it.",
+                "Send places from your phone",
+                "In Shortcuts, make \"Send to Ride Dash\" (Show in Share Sheet): Get URLs from Input › Expand URL › Text {\"rd\":1,\"url\":\"Expanded URL\"} › Show Notification with that Text. The dash hides and clears it, then starts the route.",
                 true, null,
             ) {}, required = false),
             Check(SetupStep(

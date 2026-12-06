@@ -6,7 +6,7 @@ import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.PlaybackState
 import dev.anix.dash.protocol.RemoteCommand
 
-enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_IPHONE, CONNECTING, PAIRING, CONNECTED }
+enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_PHONE, CONNECTING, PAIRING, CONNECTED }
 
 data class CallInfo(
     val uid: Long,
@@ -48,8 +48,18 @@ data class MediaInfo(
     val playing get() = state == PlaybackState.PLAYING
 }
 
-/** A device already paired with the dash phone, as listed in Android's Bluetooth settings. */
-data class BondedDevice(val name: String, val address: String, val isLinked: Boolean, val isSaved: Boolean)
+/**
+ * A phone the dash has paired with or connected to before. [lastConnectedMs] is 0 for one that is
+ * paired but never finished connecting; [paired] is false for one whose pairing was removed.
+ */
+data class BondedDevice(
+    val name: String,
+    val address: String,
+    val isLinked: Boolean,
+    val isSaved: Boolean,
+    val lastConnectedMs: Long = 0L,
+    val paired: Boolean = true,
+)
 
 data class SearchState(
     val query: String = "",
@@ -108,10 +118,12 @@ data class PendingPlace(
 )
 
 data class DashState(
-    val link: LinkStatus = LinkStatus.WAITING_FOR_IPHONE,
-    val iphoneName: String? = null,
+    val link: LinkStatus = LinkStatus.WAITING_FOR_PHONE,
+    val phoneName: String? = null,
     val advertising: Boolean = false,
     val bonded: List<BondedDevice> = emptyList(),
+    /** The connected phone's battery, 0–100, or null when it hasn't said. */
+    val phoneBattery: Int? = null,
     val speedKmh: Int? = null,
     val headingDeg: Float? = null,
     val position: LatLon? = null,

@@ -191,3 +191,69 @@ object RouteLinks {
 
     private fun decode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s.replace('+', ' '))
 }
+
+/**
+ * A route sent as data in a notification, by the "Send to Ride Dash" iPhone Shortcut:
+ *
+ *     {"rd":1, "to":[9.9816,76.2999,"Marine Drive"], "via":[[10.0,76.3,"Fuel"]], "go":true}
+ *
+ * - `to`, `from` and each `via`: `[lat, lon]`, `[lat, lon, "name"]`, `{"lat":…,"lon":…,"name":…}`
+ *   or just a name / address to look up.
+ * - `url`: a Maps link instead (or as well); used when there's no `to`.
+ * - `go`: true starts at once, false only shows it, missing starts after the Cancel countdown.
+ *
+ * The `"rd"` key marks the notification as data, so the dash hides it instead of showing a bubble.
+ */
+object RideData {
+    data class Message(val stops: List<RouteLinks.Stop>?, val url: String?, val go: Boolean?)
+
+    /** True if [text] carries a Ride Dash data message (even a broken one, so it's never shown raw). */
+    fun isData(text: String): Boolean = Regex(""""rd"\s*:""").containsMatchIn(normalize(text))
+
+    fun find(text: String): Message? {
+        val t = normalize(text)
+        val start = Regex("""\{\s*"rd"\s*:""").find(t)?.range?.first
+            ?: t.indexOf('{').takeIf { it >= 0 && isData(t) } ?: return null
+        val end = t.lastIndexOf('}')
+        if (end <= start) return null
+        val o = runCatching { org.json.JSONObject(t.substring(start, end + 1)) }.getOrNull() ?: return null
+        val to = stop(o.opt("to"))
+        val from = stop(o.opt("from"))
+        val via = o.optJSONArray("via")?.let { a -> (0 until a.length()).mapNotNull { stop(a.opt(it)) } }.orEmpty()
+        val url = o.optString("url").trim().takeIf { it.startsWith("http") || it.startsWith("geo:") }
+        if (to == null && url == null) return null
+        val stops = to?.let { listOf(from ?: RouteLinks.Stop(null, null)) + via + it }
+        val go = if (o.has("go") && !o.isNull("go")) o.optBoolean("go") else null
+        return Message(stops, url, go)
+    }
+
+    private fun stop(v: Any?): RouteLinks.Stop? = when (v) {
+        is org.json.JSONArray -> {
+            val lat = v.optDouble(0); val lon = v.optDouble(1)
+            if (lat.isNaN() || lon.isNaN() || lat !in -90.0..90.0 || lon !in -180.0..180.0) null
+            else RouteLinks.Stop(v.optString(2).trim().takeIf { it.isNotEmpty() && it != "null" }, LatLon(lat, lon))
+        }
+        is org.json.JSONObject -> {
+            val name = v.optString("name").trim().takeIf { it.isNotEmpty() }
+            val lat = v.optDouble("lat"); val lon = v.optDouble("lon", v.optDouble("lng"))
+            when {
+                !lat.isNaN() && !lon.isNaN() -> RouteLinks.Stop(name, LatLon(lat, lon))
+                name != null -> RouteLinks.Stop(name, null)
+                else -> null
+            }
+        }
+        is String -> {
+            val s = v.trim()
+            val m = Regex("""^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$""").find(s)
+            when {
+                m != null -> RouteLinks.Stop(null, LatLon(m.groupValues[1].toDouble(), m.groupValues[2].toDouble()))
+                s.isNotEmpty() -> RouteLinks.Stop(s, null)
+                else -> null
+            }
+        }
+        else -> null
+    }
+
+    // iOS keyboards and some Shortcut actions turn " into curly quotes.
+    private fun normalize(text: String) = text.replace('\u201C', '"').replace('\u201D', '"').replace('\u2033', '"')
+}
