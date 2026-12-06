@@ -8,8 +8,8 @@ import dev.anix.dash.protocol.MapsNavParser
 import dev.anix.dash.state.DashRepository
 
 /**
- * Reads Google Maps' ongoing navigation notification on the Redmi and turns it
- * into the green turn banner. Needs "Notification access" for Redmi Dash.
+ * Reads Google Maps' ongoing navigation notification on the dash phone and turns it
+ * into the green turn banner. Needs "Notification access" for Ride Dash.
  */
 class MapsNotificationListener : NotificationListenerService() {
 

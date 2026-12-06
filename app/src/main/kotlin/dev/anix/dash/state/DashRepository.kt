@@ -15,6 +15,8 @@ interface DashActions {
     fun acceptCall(uid: Long)
     fun declineCall(uid: Long)
     fun clearNotification(uid: Long)
+    /** Route to the location in an iPhone notification (the toast's Navigate button). */
+    fun navigateFromNotification(uid: Long)
     fun media(command: RemoteCommand)
     /** Restart advertising and try the saved iPhone again. */
     fun reconnect()
@@ -32,6 +34,16 @@ interface NavActions {
     fun stopNavigation()
     fun setHome(place: Place)
     fun goHome()
+    /** Handle shared text or a link (geo:, map URL, coordinates). [auto] starts the route after a short countdown. */
+    fun openShared(text: String, auto: Boolean = false)
+    fun cancelPending()
+    /** Show a place (dropped pin, recent) with Go / Set Home, without starting a route. */
+    fun preview(place: Place)
+    fun setVoice(on: Boolean)
+    /** Download map, routing data and search index for [radiusKm] around the current position. */
+    fun downloadOffline(radiusKm: Int)
+    fun cancelOfflineDownload()
+    fun deleteOffline()
 }
 
 /**

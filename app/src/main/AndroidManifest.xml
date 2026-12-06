@@ -17,10 +17,16 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The floating turn card over other apps while a route runs. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Android 11+ hides other apps unless listed: needed to open Google Maps. -->
+    <!-- Android 11+ hides other apps unless listed: needed to open Google Maps
+         and to find the phone's text-to-speech engine. -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="google.navigation" />
@@ -35,7 +41,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Dash">
 
-        <!-- Doubles as a home screen so the Redmi boots straight into the dash. -->
+        <!-- Doubles as a home screen so the phone boots straight into the dash. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -51,6 +57,28 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Share a place or a map link to the dash. -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="maps.google.com" />
+                <data android:host="maps.app.goo.gl" />
+                <data android:host="maps.apple.com" />
+                <data android:host="www.openstreetmap.org" />
             </intent-filter>
         </activity>
 

@@ -46,12 +46,14 @@ import dev.anix.dash.ui.MapScreen
 import dev.anix.dash.ui.NotificationToast
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
+import dev.anix.dash.ui.TurnPopup
 import dev.anix.dash.ui.components.WaveBackground
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -82,6 +84,16 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (hasPermissions()) DashService.start(this)
         watchPowerAndHeat()
+        handleShare(intent)
+        // A shared place or a Navigate tap elsewhere asks for the map screen.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var seen = DashRepository.state.value.openMapRequest
+                DashRepository.state.collect { s ->
+                    if (s.openMapRequest != seen) { seen = s.openMapRequest; showMap = true; showSetup = false }
+                }
+            }
+        }
 
         val nav = DashNav(
             openMap = { showMap = true },
@@ -116,6 +128,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // The setup screen has no map: float the turn card over it while routing.
+                val turn = state.nav
+                if (turn != null && state.route != null && (needsSetup || showSetup)) {
+                    TurnPopup(turn, state.route?.destination?.name, state.speedKmh,
+                        Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                }
+
                 val call = state.call
                 val toast = state.toasts.lastOrNull()
                 if (call != null && !call.hidden) {
@@ -146,6 +165,42 @@ class MainActivity : ComponentActivity() {
         resumeTick++
     }
 
+    override fun onStart() {
+        super.onStart()
+        DashRepository.update { it.copy(appVisible = true) }
+    }
+
+    override fun onStop() {
+        DashRepository.update { it.copy(appVisible = false) }
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** A place shared to the dash (Share → Ride Dash) or a map link opened with it. */
+    private fun handleShare(intent: Intent?) {
+        val text = when (intent?.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT),
+            ).joinToString("\n")
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        }?.takeIf { it.isNotBlank() } ?: return
+        setIntent(Intent(Intent.ACTION_MAIN)) // don't handle it again on recreate
+        showSetup = false; showMap = true
+        lifecycleScope.launch {
+            // The service may still be starting.
+            repeat(50) {
+                DashRepository.nav?.let { it.openShared(text); return@launch }
+                delay(200)
+            }
+            DashRepository.log("Shared place dropped: the dash service isn't running")
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Setup checks
     // -----------------------------------------------------------------------
@@ -155,7 +210,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupSteps(): List<Check> {
-        val power = getSystemService(PowerManager::class.java)
+        val power = getSystemService(PowerManager::class.java)!!
         val listening = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         return listOf(
             Check(SetupStep(
@@ -169,6 +224,18 @@ class MainActivity : ComponentActivity() {
                 listening, if (listening) null else "Open",
             ) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, required = false),
             Check(SetupStep(
+                "Turn card over other apps",
+                "While a route runs, the next turn floats over any app you open.",
+                Settings.canDrawOverlays(this), if (Settings.canDrawOverlays(this)) null else "Allow",
+            ) {
+                open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }, required = false),
+            Check(SetupStep(
+                "Send places from the iPhone",
+                "In Shortcuts, make \"Send to Ride Dash\": Show in Share Sheet on, one action, Show Notification with the Shortcut Input. Share a place from Apple or Google Maps to it.",
+                true, null,
+            ) {}, required = false),
+            Check(SetupStep(
                 "No battery limits",
                 "Stops the system from closing the dash in the background.",
                 power.isIgnoringBatteryOptimizations(packageName), "Open",
@@ -177,12 +244,12 @@ class MainActivity : ComponentActivity() {
             }, required = false),
             Check(SetupStep(
                 "MIUI Autostart",
-                "Turn on Autostart for Redmi Dash. Also lock it in Recents.",
+                "Turn on Autostart for Ride Dash. Also lock it in Recents.",
                 false, "Open",
             ) { openMiuiAutostart() }, required = false),
             Check(SetupStep(
                 "Use as home screen",
-                "Press Home and pick Redmi Dash, Always, so the phone boots into the dash.",
+                "Press Home and pick Ride Dash, Always, so the phone boots into the dash.",
                 isDefaultHome(), if (isDefaultHome()) null else "Open",
             ) { open(Intent(Settings.ACTION_HOME_SETTINGS)) }, required = false),
         )

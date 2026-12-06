@@ -23,7 +23,8 @@ data class Route(
     val durationS: Double,
 )
 
-data class Place(val name: String, val detail: String, val location: LatLon)
+/** A search result or saved place. [kind] is a short label such as "cafe" or "town" (may be empty). */
+data class Place(val name: String, val detail: String, val location: LatLon, val kind: String = "")
 
 /**
  * Parses an OSRM `/route/v1/driving/...?overview=full&geometries=geojson&steps=true`

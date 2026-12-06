@@ -43,7 +43,7 @@ class AncsTest {
             0x01020304L,
             listOf(NotificationAttr.APP_IDENTIFIER, NotificationAttr.TITLE, NotificationAttr.MESSAGE),
         )
-        assertContentEquals(bytes(0x00, 0x04, 0x03, 0x02, 0x01, 0x00, 0x01, 64, 0x00, 0x03, 128, 0x00), cmd)
+        assertContentEquals(bytes(0x00, 0x04, 0x03, 0x02, 0x01, 0x00, 0x01, 64, 0x00, 0x03, 0x90, 0x01), cmd) // 400 little-endian
     }
 
     @Test fun encodesPerformAction() {

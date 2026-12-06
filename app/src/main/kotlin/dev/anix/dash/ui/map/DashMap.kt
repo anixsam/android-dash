@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import dev.anix.dash.offline.MapConfig
 import dev.anix.dash.protocol.LatLon
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -41,8 +42,9 @@ import org.maplibre.geojson.Point
 /**
  * A dark MapLibre map showing the rider and the active route.
  *
- * Tiles: CARTO's free "Dark Matter" style on OpenStreetMap data. It needs
- * internet; tiles already seen are cached by MapLibre for a while.
+ * Tiles: OpenFreeMap's "dark" style on OpenStreetMap data. Areas saved in
+ * Offline maps load without data; elsewhere it needs internet, and tiles
+ * already seen stay cached for a while.
  */
 @Composable
 fun DashMap(
@@ -54,6 +56,8 @@ fun DashMap(
     modifier: Modifier = Modifier,
     recenterKey: Int = 0,
     onLongPress: ((LatLon) -> Unit)? = null,
+    /** A place being previewed (search result, shared link, dropped pin). */
+    pin: LatLon? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -97,6 +101,7 @@ fun DashMap(
             m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
                 s.addSource(GeoJsonSource(ROUTE))
                 s.addSource(GeoJsonSource(ME))
+                s.addSource(GeoJsonSource(PIN))
                 s.addLayer(LineLayer("$ROUTE-casing", ROUTE).withProperties(
                     lineColor("#0B2E73"), lineWidth(11f),
                     lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
@@ -108,6 +113,10 @@ fun DashMap(
                 s.addLayer(CircleLayer(ME, ME).withProperties(
                     circleRadius(9f), circleColor("#2E7BFF"),
                     circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f),
+                ))
+                s.addLayer(CircleLayer(PIN, PIN).withProperties(
+                    circleRadius(11f), circleColor("#FFB020"),
+                    circleStrokeColor("#1A1200"), circleStrokeWidth(3f),
                 ))
                 map = m; style = s
             }
@@ -126,6 +135,23 @@ fun DashMap(
                 val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.lat, it.lon) }).build()
                 map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120), 800)
             }
+        }
+    }
+
+    // The previewed place: show it and bring it into view.
+    LaunchedEffect(style, pin) {
+        val s = style ?: return@LaunchedEffect
+        val src = s.getSourceAs<GeoJsonSource>(PIN) ?: return@LaunchedEffect
+        if (pin == null) {
+            src.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        } else {
+            src.setGeoJson(Point.fromLngLat(pin.lon, pin.lat))
+            val here = position
+            val update = if (here != null && !follow) {
+                CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds.Builder().include(LatLng(here.lat, here.lon)).include(LatLng(pin.lat, pin.lon)).build(), 160)
+            } else CameraUpdateFactory.newLatLngZoom(LatLng(pin.lat, pin.lon), 15.0)
+            if (!follow) map?.animateCamera(update, 800)
         }
     }
 
@@ -148,6 +174,7 @@ fun DashMap(
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
-private const val STYLE_URL = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+private val STYLE_URL = MapConfig.STYLE_URL
 private const val ROUTE = "route"
 private const val ME = "me"
+private const val PIN = "pin"

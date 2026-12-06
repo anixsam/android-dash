@@ -20,6 +20,10 @@ import dev.anix.dash.R
 import dev.anix.dash.ble.IphoneLink
 import dev.anix.dash.location.SpeedTracker
 import dev.anix.dash.nav.NavEngine
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import dev.anix.dash.state.DashRepository
 
 /**
@@ -32,6 +36,7 @@ class DashService : LifecycleService() {
     private lateinit var link: IphoneLink
     private lateinit var speed: SpeedTracker
     private lateinit var nav: NavEngine
+    private lateinit var overlay: TurnOverlay
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +46,12 @@ class DashService : LifecycleService() {
         link = IphoneLink(this, handler)
         speed = SpeedTracker(this, thread.looper)
         nav = NavEngine(this).also { it.start() }
+        overlay = TurnOverlay(this)
+        // Float the turn card over other apps while routing with the dash in the background.
+        lifecycleScope.launch {
+            DashRepository.state.map { it.route != null && it.nav != null && !it.appVisible }
+                .distinctUntilChanged().collect(overlay::update)
+        }
         handler.post { link.start(); speed.start() }
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -56,12 +67,13 @@ class DashService : LifecycleService() {
     override fun onDestroy() {
         unregisterReceiver(batteryReceiver)
         nav.stop()
+        overlay.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
     }
 
     private fun startInForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
+        val nm = getSystemService(NotificationManager::class.java)!!
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW)
         )

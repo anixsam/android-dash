@@ -49,7 +49,7 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Set up Redmi Dash", style = dashText(28.sp, FontWeight.Bold), modifier = Modifier.weight(1f))
+                Text("Set up Ride Dash", style = dashText(28.sp, FontWeight.Bold), modifier = Modifier.weight(1f))
                 if (onClose != null) Button("Back to dash", onClose)
             }
             steps.forEach { StepRow(it) }
@@ -70,7 +70,7 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
 }
 
 /**
- * Phones already paired with the Redmi, with the one in use marked. A new iPhone
+ * Phones already paired with the dash phone, with the one in use marked. A new iPhone
  * can't appear here before pairing: iPhones don't advertise themselves, so the
  * first pairing always starts from the iPhone's Settings › Bluetooth.
  */

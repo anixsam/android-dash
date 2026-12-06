@@ -25,6 +25,8 @@ data class ToastInfo(
     val message: String,
     val canClear: Boolean,
     val clearLabel: String,
+    /** The text holds a map link or coordinates: the toast offers Navigate. */
+    val hasLocation: Boolean = false,
 )
 
 data class MediaInfo(
@@ -44,7 +46,7 @@ data class MediaInfo(
     val playing get() = state == PlaybackState.PLAYING
 }
 
-/** A device already paired with the Redmi, as listed in Android's Bluetooth settings. */
+/** A device already paired with the dash phone, as listed in Android's Bluetooth settings. */
 data class BondedDevice(val name: String, val address: String, val isLinked: Boolean, val isSaved: Boolean)
 
 data class SearchState(
@@ -61,6 +63,35 @@ data class RouteState(
     val rerouting: Boolean = false,
 )
 
+/** The downloaded offline area, if any. */
+data class OfflineArea(
+    val center: LatLon,
+    val radiusKm: Int,
+    val downloadedAtMs: Long,
+    val bytes: Long,
+    val places: Int,
+    val segments: List<String>,
+)
+
+enum class OfflinePhase { IDLE, MAP, ROUTING, SEARCH, DONE, FAILED }
+
+data class OfflineState(
+    val area: OfflineArea? = null,
+    val phase: OfflinePhase = OfflinePhase.IDLE,
+    /** 0..1 for the current phase. */
+    val progress: Float = 0f,
+    val message: String? = null,
+) {
+    val busy get() = phase in setOf(OfflinePhase.MAP, OfflinePhase.ROUTING, OfflinePhase.SEARCH)
+}
+
+/** A place that arrived from a share or a link, waiting to be confirmed or auto-started. */
+data class PendingPlace(
+    val place: Place,
+    /** When set, the route starts by itself at this time unless cancelled. */
+    val autoStartAtMs: Long? = null,
+)
+
 data class DashState(
     val link: LinkStatus = LinkStatus.WAITING_FOR_IPHONE,
     val iphoneName: String? = null,
@@ -74,6 +105,16 @@ data class DashState(
     val routeError: String? = null,
     val home: Place? = null,
     val search: SearchState = SearchState(),
+    val recents: List<Place> = emptyList(),
+    val pending: PendingPlace? = null,
+    val offline: OfflineState = OfflineState(),
+    /** Which router made the current route: "offline" or "online". */
+    val routeSource: String? = null,
+    val voiceOn: Boolean = true,
+    /** Ask the activity to show the map screen (shared place, link from a notification). */
+    val openMapRequest: Long = 0L,
+    /** The dash's own screen is showing; when it isn't, the turn popup floats over other apps. */
+    val appVisible: Boolean = false,
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,

@@ -26,6 +26,7 @@ import android.os.ParcelUuid
 import androidx.core.content.IntentCompat
 import dev.anix.dash.protocol.Ams
 import dev.anix.dash.protocol.Ancs
+import dev.anix.dash.protocol.LocationLinks
 import dev.anix.dash.protocol.AncsCategory
 import dev.anix.dash.protocol.AncsCommands
 import dev.anix.dash.protocol.AncsEvent
@@ -45,7 +46,7 @@ import dev.anix.dash.state.ToastInfo
 import java.util.UUID
 
 /**
- * The Redmi's side of the iPhone link.
+ * The dash phone's side of the iPhone link.
  *
  * 1. Advertise as a peripheral that solicits ANCS, so the iPhone lists it in Settings › Bluetooth.
  * 2. When the iPhone connects to our GATT server, connect back as a GATT client on the same link.
@@ -79,6 +80,8 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     private var inFlight: AncsRequest? = null
     private val events = HashMap<Long, NotificationSourceEvent>()
     private val appNames = HashMap<String, String>()
+    /** Full text of notifications that hold a location, for the toast's Navigate button. */
+    val sharedText = java.util.concurrent.ConcurrentHashMap<Long, String>()
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
         log("ANCS reply timed out for $inFlight")
@@ -105,11 +108,27 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     }
 
     private fun bringUp() {
+        renameOnce()
         openServer()
         startAdvertising()
         // On later rides the bond exists: also try to reach the iPhone directly.
         savedIphone()?.let { connectClient(it, autoConnect = true) }
         if (client == null) setLink(LinkStatus.WAITING_FOR_IPHONE)
+    }
+
+    /**
+     * The iPhone lists the dash under this phone's Bluetooth name, which starts out as the
+     * model ("Redmi 12"). Rename it to the generic "Ride Dash" once; a name the user sets
+     * later in Settings is left alone.
+     */
+    @SuppressLint("MissingPermission")
+    private fun renameOnce() {
+        if (prefs.getBoolean(KEY_RENAMED, false)) return
+        val a = adapter ?: return
+        if (a.name != DEVICE_NAME && runCatching { a.setName(DEVICE_NAME) }.getOrDefault(false)) {
+            log("Bluetooth name set to \"$DEVICE_NAME\"")
+        }
+        prefs.edit().putBoolean(KEY_RENAMED, true).apply()
     }
 
     private fun tearDown() {
@@ -152,7 +171,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         override fun onCharacteristicReadRequest(
             device: BluetoothDevice, requestId: Int, offset: Int, characteristic: BluetoothGattCharacteristic,
         ) {
-            val value = "Redmi Dash".toByteArray()
+            val value = DEVICE_NAME.toByteArray()
             server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset,
                 value.copyOfRange(offset.coerceAtMost(value.size), value.size))
         }
@@ -425,7 +444,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     }
 
     /**
-     * Lists phones already paired with the Redmi. An iPhone that has never paired
+     * Lists phones already paired with the dash phone. An iPhone that has never paired
      * can't be listed: iPhones don't advertise themselves, so pairing always
      * starts from the iPhone's Settings › Bluetooth.
      */
@@ -473,6 +492,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             AncsEvent.MODIFIED -> Unit
             AncsEvent.REMOVED -> {
                 events.remove(e.uid)
+                sharedText.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
                 DashRepository.endCall(e.uid)
                 DashRepository.dismissToast(e.uid)
@@ -552,16 +572,26 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
         }
+        val message = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString(" · ")
+        val text = "${n.title}\n${n.subtitle}\n${n.message}"
+        val hasLocation = LocationLinks.hasLocation(text)
+        // A place sent with the "Send to Ride Dash" shortcut: route there without a tap.
+        if (hasLocation && n.appId == SHORTCUTS && !e.preExisting) {
+            DashRepository.nav?.openShared(text, auto = true)
+            return
+        }
         DashRepository.pushToast(
             ToastInfo(
                 uid = n.uid,
                 appName = appName,
                 title = title.ifBlank { appName },
-                message = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString(" · "),
+                message = message,
                 canClear = e.hasNegativeAction,
                 clearLabel = n.attrs[NotificationAttr.NEGATIVE_ACTION_LABEL].orEmpty().ifBlank { "Clear" },
+                hasLocation = hasLocation,
             )
         )
+        if (hasLocation) sharedText[n.uid] = text
     }
 
     private fun onEntityUpdate(u: EntityUpdate) {
@@ -616,6 +646,12 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         }
     }
 
+    override fun navigateFromNotification(uid: Long) {
+        val text = sharedText.remove(uid) ?: return
+        DashRepository.dismissToast(uid)
+        DashRepository.nav?.openShared(text)
+    }
+
     override fun media(command: RemoteCommand) {
         handler.post { write(client, remoteCommand, command.bytes(), "media $command") }
     }
@@ -625,6 +661,9 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         private val DASH_SERVICE: UUID = UUID.fromString("6D61D7A0-6C1A-4B5E-9B7E-2D0F5A11DA5E")
         private val DASH_INFO: UUID = UUID.fromString("6D61D7A1-6C1A-4B5E-9B7E-2D0F5A11DA5E")
         private const val KEY_IPHONE = "iphone_address"
+        private const val SHORTCUTS = "com.apple.shortcuts"
+        private const val KEY_RENAMED = "bt_renamed"
+        const val DEVICE_NAME = "Ride Dash"
         private const val ANCS_TIMEOUT_MS = 3_000L
     }
 }

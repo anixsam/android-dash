@@ -59,3 +59,33 @@ object Geo {
         return if (min < 60) "$min min" else "${min / 60} hr ${min % 60} min"
     }
 }
+
+data class BBox(val south: Double, val west: Double, val north: Double, val east: Double) {
+    fun contains(p: LatLon) = p.lat in south..north && p.lon in west..east
+
+    companion object {
+        /** A square box reaching [radiusKm] from [c] in each direction. */
+        fun around(c: LatLon, radiusKm: Double): BBox {
+            val dLat = radiusKm / 111.32
+            val dLon = radiusKm / (111.32 * kotlin.math.cos(Math.toRadians(c.lat)).coerceAtLeast(0.05))
+            return BBox(c.lat - dLat, c.lon - dLon, c.lat + dLat, c.lon + dLon)
+        }
+    }
+}
+
+/** Web-Mercator ("slippy map") tile maths. */
+object Tiles {
+    fun x(lon: Double, z: Int): Int = ((lon + 180.0) / 360.0 * (1 shl z)).toInt().coerceIn(0, (1 shl z) - 1)
+    fun y(lat: Double, z: Int): Int {
+        val r = Math.toRadians(lat.coerceIn(-85.0511, 85.0511))
+        return ((1 - kotlin.math.ln(kotlin.math.tan(r) + 1 / kotlin.math.cos(r)) / Math.PI) / 2 * (1 shl z)).toInt().coerceIn(0, (1 shl z) - 1)
+    }
+    fun lon(x: Double, z: Int): Double = x / (1 shl z) * 360.0 - 180.0
+    fun lat(y: Double, z: Int): Double {
+        val n = Math.PI - 2.0 * Math.PI * y / (1 shl z)
+        return Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(n)))
+    }
+    /** Number of tiles covering [box] at zoom [z]. */
+    fun count(box: BBox, z: Int): Long =
+        (x(box.east, z) - x(box.west, z) + 1).toLong() * (y(box.south, z) - y(box.north, z) + 1)
+}

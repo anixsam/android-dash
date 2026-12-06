@@ -1,52 +1,77 @@
 package dev.anix.dash.nav
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import dev.anix.dash.offline.Http
+import dev.anix.dash.offline.OfflineStore
+import dev.anix.dash.offline.PlaceIndex
+import dev.anix.dash.protocol.Geo
 import dev.anix.dash.protocol.Guidance
 import dev.anix.dash.protocol.LatLon
+import dev.anix.dash.protocol.LocationLinks
 import dev.anix.dash.protocol.OsrmParser
 import dev.anix.dash.protocol.PhotonParser
 import dev.anix.dash.protocol.Place
+import dev.anix.dash.protocol.Route
+import dev.anix.dash.protocol.SearchRank
+import dev.anix.dash.protocol.VoicePlanner
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.NavActions
+import dev.anix.dash.state.PendingPlace
 import dev.anix.dash.state.RouteState
 import dev.anix.dash.state.SearchState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * In-app navigation: place search (Photon), routing (OSRM) and turn-by-turn
- * guidance with rerouting. Both services are free public servers run on
- * OpenStreetMap data; they need internet on the phone and are meant for light,
- * personal use.
+ * In-app navigation: place search, routing and turn-by-turn guidance with rerouting and
+ * spoken directions.
+ *
+ * Offline first: search reads the index built from the downloaded map, and routes come
+ * from the BRouter engine on the phone when its road files cover the trip. With data,
+ * search also asks Photon and the results are merged; routing falls back to the public
+ * OSRM server when the trip leaves the offline area.
  */
-class NavEngine(context: Context) : NavActions {
+class NavEngine(private val context: Context) : NavActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences("nav", Context.MODE_PRIVATE)
+    private val router = OfflineRouter(context)
+    private val index = PlaceIndex(context)
+    private val offline = OfflineStore(context, router.segmentDir, index)
+    private val voice = Voice(context)
+    private val planner = VoicePlanner()
     @Volatile private var guidance: Guidance? = null
     private var searchJob: Job? = null
     private var routeJob: Job? = null
+    private var pendingJob: Job? = null
+    private var offlineJob: Job? = null
     private var offRouteFixes = 0
     private var lastRerouteMs = 0L
     private var arrivedAtMs = 0L
 
     fun start() {
         DashRepository.nav = this
-        DashRepository.update { it.copy(home = loadHome()) }
+        DashRepository.update {
+            it.copy(home = loadPlace(KEY_HOME), recents = loadRecents(), voiceOn = prefs.getBoolean(KEY_VOICE, true))
+        }
+        offline.load()
         scope.launch {
             DashRepository.state.map { it.position }.distinctUntilChanged().filterNotNull().collect(::onPosition)
         }
@@ -54,6 +79,7 @@ class NavEngine(context: Context) : NavActions {
 
     fun stop() {
         DashRepository.nav = null
+        voice.shutdown()
         scope.cancel()
     }
 
@@ -63,22 +89,46 @@ class NavEngine(context: Context) : NavActions {
         searchJob?.cancel()
         val q = query.trim()
         if (q.length < 2) return clearSearch()
-        DashRepository.update { it.copy(search = SearchState(q, loading = true)) }
+        DashRepository.update { it.copy(search = it.search.copy(query = q, loading = true, error = null)) }
         searchJob = scope.launch {
-            delay(350) // wait for typing to pause
-            val near = DashRepository.state.value.position
-            val url = buildString {
-                append("$PHOTON?limit=8&q=").append(URLEncoder.encode(q, "UTF-8"))
-                if (near != null) append("&lat=${near.lat}&lon=${near.lon}")
+            delay(250) // wait for typing to pause
+            val here = DashRepository.state.value.position
+            val local = async { runCatching { index.search(q) }.getOrDefault(emptyList()) }
+            val online = async {
+                if (!online()) null
+                else withTimeoutOrNull(6_000) { runCatching { photon(q, here) }.getOrNull() }
             }
-            val result = runCatching { PhotonParser.parse(get(url)) }
-            DashRepository.update {
-                it.copy(search = SearchState(q, loading = false,
-                    results = result.getOrDefault(emptyList()),
-                    error = result.exceptionOrNull()?.let { "Search failed. Is the phone online?" }
-                        ?: if (result.getOrNull().isNullOrEmpty()) "No places found" else null))
+            val localRows = local.await()
+            // Show offline results straight away, then merge in online ones when they come.
+            if (localRows.isNotEmpty()) publish(q, SearchRank.merge(q, here, listOf(localRows)), loading = true)
+            val onlineRows = online.await()
+            val merged = SearchRank.merge(q, here, listOfNotNull(localRows, onlineRows))
+            val error = when {
+                merged.isNotEmpty() -> null
+                onlineRows == null && !index.exists() -> "No results. Download offline maps or connect to data to search."
+                else -> "No places found"
+            }
+            publish(q, merged, loading = false, error = error)
+        }
+    }
+
+    private fun publish(q: String, results: List<Place>, loading: Boolean, error: String? = null) =
+        DashRepository.update { it.copy(search = SearchState(q, loading, results, error)) }
+
+    /** Photon, biased to where you are and limited to the surrounding ~150 km when the position is known. */
+    private fun photon(q: String, here: LatLon?): List<Place> {
+        val url = buildString {
+            append("$PHOTON?limit=10&q=").append(URLEncoder.encode(q, "UTF-8"))
+            if (here != null) {
+                append("&lat=${here.lat}&lon=${here.lon}&zoom=12&location_bias_scale=0.5")
+                val d = 1.4
+                append("&bbox=${here.lon - d},${here.lat - d},${here.lon + d},${here.lat + d}")
             }
         }
+        val near = PhotonParser.parse(Http.get(url, 6_000))
+        // Nothing close by: try again without the box (e.g. a far-away city).
+        if (near.isNotEmpty() || here == null) return near
+        return PhotonParser.parse(Http.get("$PHOTON?limit=10&q=${URLEncoder.encode(q, "UTF-8")}&lat=${here.lat}&lon=${here.lon}", 6_000))
     }
 
     override fun clearSearch() {
@@ -86,35 +136,94 @@ class NavEngine(context: Context) : NavActions {
         DashRepository.update { it.copy(search = SearchState()) }
     }
 
+    // --- shared places ---------------------------------------------------------
+
+    override fun openShared(text: String, auto: Boolean) {
+        pendingJob?.cancel()
+        pendingJob = scope.launch {
+            var found = LocationLinks.find(text)
+            if (found == null) {
+                val short = LocationLinks.shortLink(text)
+                if (short != null) {
+                    if (!online()) return@launch fail("That's a short Google link; it needs data to open.")
+                    found = runCatching { LocationLinks.find(Http.expand(short)) }.getOrNull()
+                }
+            }
+            when {
+                found?.location != null -> {
+                    val label = found.label ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
+                    val place = Place(label?.takeIf { it.isNotBlank() } ?: "Shared place",
+                        "%.5f, %.5f".format(Locale.US, found.location.lat, found.location.lon), found.location)
+                    val at = if (auto) System.currentTimeMillis() + AUTO_START_MS else null
+                    DashRepository.update { it.copy(pending = PendingPlace(place, at), openMapRequest = System.currentTimeMillis()) }
+                    DashRepository.log("Shared place: ${place.name}${if (auto) " (auto-start)" else ""}")
+                    if (auto) {
+                        delay(AUTO_START_MS)
+                        if (DashRepository.state.value.pending?.place == place) navigateTo(place)
+                    }
+                }
+                found?.query != null -> {
+                    DashRepository.update { it.copy(openMapRequest = System.currentTimeMillis()) }
+                    search(found.query)
+                }
+                else -> fail("No place found in what was shared.")
+            }
+        }
+    }
+
+    override fun preview(place: Place) {
+        pendingJob?.cancel()
+        DashRepository.update { it.copy(pending = PendingPlace(place)) }
+    }
+
+    override fun cancelPending() {
+        pendingJob?.cancel()
+        DashRepository.update { it.copy(pending = null) }
+    }
+
+    private fun fail(msg: String) {
+        DashRepository.update { it.copy(routeError = msg, openMapRequest = System.currentTimeMillis()) }
+    }
+
     // --- routing -------------------------------------------------------------
 
     override fun navigateTo(place: Place) {
+        pendingJob?.cancel()
+        DashRepository.update { it.copy(pending = null) }
         val from = DashRepository.state.value.position
         if (from == null) {
             DashRepository.update { it.copy(routeError = "Waiting for GPS. Try again in a moment.") }
             return
         }
+        remember(place)
         requestRoute(from, place, reroute = false)
     }
 
     override fun stopNavigation() {
         routeJob?.cancel()
         guidance = null
-        DashRepository.update { it.copy(route = null, nav = null, navIcon = null, routing = false, routeError = null) }
+        planner.reset()
+        DashRepository.update {
+            it.copy(route = null, nav = null, navIcon = null, routing = false, routeError = null, routeSource = null)
+        }
     }
 
     override fun setHome(place: Place) {
-        prefs.edit().putString(KEY_HOME, JSONObject()
-            .put("name", place.name).put("detail", place.detail)
-            .put("lat", place.location.lat).put("lon", place.location.lon).toString()).apply()
+        prefs.edit().putString(KEY_HOME, placeJson(place).toString()).apply()
         DashRepository.update { it.copy(home = place) }
         DashRepository.log("Home set to ${place.name}")
     }
 
     override fun goHome() {
         val home = DashRepository.state.value.home
-        if (home == null) DashRepository.update { it.copy(routeError = "No Home yet: search a place and tap Set as Home.") }
+        if (home == null) DashRepository.update { it.copy(routeError = "No Home yet: search a place and tap Set Home.") }
         else navigateTo(home)
+    }
+
+    override fun setVoice(on: Boolean) {
+        prefs.edit().putBoolean(KEY_VOICE, on).apply()
+        DashRepository.update { it.copy(voiceOn = on) }
+        if (on) voice.say("Voice on")
     }
 
     private fun requestRoute(from: LatLon, to: Place, reroute: Boolean) {
@@ -123,25 +232,43 @@ class NavEngine(context: Context) : NavActions {
             it.copy(routing = true, routeError = null, route = it.route?.copy(rerouting = reroute))
         }
         routeJob = scope.launch {
-            val url = "$OSRM/${from.lon},${from.lat};${to.location.lon},${to.location.lat}" +
-                "?overview=full&geometries=geojson&steps=true"
-            val route = runCatching { OsrmParser.parse(get(url)) }.getOrNull()
+            val (route, source, problem) = findRoute(from, to.location)
             if (route == null) {
                 DashRepository.update {
-                    it.copy(routing = false, routeError = "Couldn't get a route. Is the phone online?",
-                        route = it.route?.copy(rerouting = false))
+                    it.copy(routing = false, routeError = problem, route = it.route?.copy(rerouting = false))
                 }
                 return@launch
             }
             guidance = Guidance(route)
+            if (!reroute) planner.reset()
             offRouteFixes = 0; arrivedAtMs = 0
             lastRerouteMs = System.currentTimeMillis()
             DashRepository.update {
-                it.copy(routing = false, route = RouteState(to, route.points), navIcon = null)
+                it.copy(routing = false, route = RouteState(to, route.points), navIcon = null, routeSource = source)
             }
-            DashRepository.log("${if (reroute) "Rerouted" else "Route"} to ${to.name}: ${route.steps.size} steps")
+            DashRepository.log("${if (reroute) "Rerouted" else "Route"} to ${to.name} ($source): ${route.steps.size} steps, ${Geo.formatDistance(route.distanceM)}")
+            if (reroute) voice.say("Rerouting")
             DashRepository.state.value.position?.let { onPosition(it) }
         }
+    }
+
+    /** Offline when the road files cover both ends, otherwise online; returns (route, source, error text). */
+    private fun findRoute(from: LatLon, to: LatLon): Triple<Route?, String, String> {
+        var offlineError: String? = null
+        if (router.covers(from, to)) {
+            router.route(from, to).onSuccess { return Triple(it, "offline", "") }
+                .onFailure { offlineError = it.message; DashRepository.log("Offline routing failed: ${it.message}") }
+        }
+        if (online()) {
+            val url = "$OSRM/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true"
+            runCatching { OsrmParser.parse(Http.get(url)) }.getOrNull()?.let { return Triple(it, "online", "") }
+        }
+        val msg = when {
+            offlineError != null -> "No route found offline ($offlineError)."
+            router.hasAnyData() -> "That place is outside your offline area, and there's no data connection."
+            else -> "No data connection. Download offline maps to route without data."
+        }
+        return Triple(null, "", msg)
     }
 
     private fun onPosition(p: LatLon) {
@@ -149,6 +276,8 @@ class NavEngine(context: Context) : NavActions {
         val s = g.update(p) ?: return
         val arrival = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(System.currentTimeMillis() + (s.remainingS * 1000).toLong()))
         DashRepository.update { it.copy(nav = s.toNavInfo(arrival)) }
+
+        if (s.offRouteM < OFF_ROUTE_M) planner.next(s, DashRepository.state.value.speedKmh?.toFloat())?.let(voice::say)
 
         if (s.arrived) {
             if (arrivedAtMs == 0L) arrivedAtMs = System.currentTimeMillis()
@@ -164,24 +293,61 @@ class NavEngine(context: Context) : NavActions {
         }
     }
 
-    private fun loadHome(): Place? = prefs.getString(KEY_HOME, null)?.let {
-        runCatching {
-            val o = JSONObject(it)
-            Place(o.getString("name"), o.optString("detail"), LatLon(o.getDouble("lat"), o.getDouble("lon")))
-        }.getOrNull()
+    // --- offline maps ----------------------------------------------------------
+
+    override fun downloadOffline(radiusKm: Int) {
+        val here = DashRepository.state.value.position
+        if (here == null) {
+            DashRepository.update { it.copy(offline = it.offline.copy(message = "Waiting for GPS to know which area to download.")) }
+            return
+        }
+        if (!online()) {
+            DashRepository.update { it.copy(offline = it.offline.copy(message = "Connect to Wi-Fi or data to download.")) }
+            return
+        }
+        if (offlineJob?.isActive == true) return
+        offlineJob = scope.launch { offline.download(here, radiusKm) }
     }
 
-    private fun get(url: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8_000; c.readTimeout = 12_000
-        c.setRequestProperty("User-Agent", "RedmiDash/0.1 (personal motorcycle dashboard)")
-        try {
-            if (c.responseCode !in 200..299 && c.responseCode != 400) error("HTTP ${c.responseCode}")
-            val stream = if (c.responseCode == 400) c.errorStream else c.inputStream
-            return stream.bufferedReader().use { it.readText() }
-        } finally {
-            c.disconnect()
-        }
+    override fun cancelOfflineDownload() {
+        offlineJob?.cancel()
+    }
+
+    override fun deleteOffline() {
+        offlineJob?.cancel()
+        scope.launch { offline.delete() }
+    }
+
+    // --- storage ---------------------------------------------------------------
+
+    private fun remember(place: Place) {
+        val list = (listOf(place) + DashRepository.state.value.recents.filterNot {
+            it.name == place.name && Geo.distance(it.location, place.location) < 100
+        }).take(MAX_RECENTS)
+        prefs.edit().putString(KEY_RECENTS, JSONArray(list.map(::placeJson)).toString()).apply()
+        DashRepository.update { it.copy(recents = list) }
+    }
+
+    private fun loadRecents(): List<Place> = runCatching {
+        val a = JSONArray(prefs.getString(KEY_RECENTS, "[]"))
+        (0 until a.length()).mapNotNull { placeOf(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    private fun loadPlace(key: String): Place? = prefs.getString(key, null)?.let { runCatching { placeOf(JSONObject(it)) }.getOrNull() }
+
+    private fun placeJson(p: Place) = JSONObject()
+        .put("name", p.name).put("detail", p.detail).put("kind", p.kind)
+        .put("lat", p.location.lat).put("lon", p.location.lon)
+
+    private fun placeOf(o: JSONObject): Place? = runCatching {
+        Place(o.getString("name"), o.optString("detail"), LatLon(o.getDouble("lat"), o.getDouble("lon")), o.optString("kind"))
+    }.getOrNull()
+
+    private fun online(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private companion object {
@@ -189,5 +355,9 @@ class NavEngine(context: Context) : NavActions {
         const val OSRM = "https://router.project-osrm.org/route/v1/driving"
         const val OFF_ROUTE_M = 60.0
         const val KEY_HOME = "home"
+        const val KEY_RECENTS = "recents"
+        const val KEY_VOICE = "voice"
+        const val MAX_RECENTS = 8
+        const val AUTO_START_MS = 6_000L
     }
 }

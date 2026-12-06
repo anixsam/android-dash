@@ -276,7 +276,15 @@ fun NotificationToast(toast: ToastInfo, modifier: Modifier = Modifier) {
                     Text(toast.message, style = dashText(22.sp, FontWeight.Medium, Color(0xFFD5DBE3)), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (toast.canClear) {
+            if (toast.hasLocation) {
+                Box(
+                    Modifier.size(width = 156.dp, height = 80.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep)))
+                        .clickable(role = Role.Button) { DashRepository.actions?.navigateFromNotification(toast.uid) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Navigate", style = dashText(22.sp, FontWeight.Bold), maxLines = 1) }
+            }
+            if (toast.canClear && !toast.hasLocation) {
                 Box(
                     Modifier.size(width = 128.dp, height = 80.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
                         .clickable(role = Role.Button) { DashRepository.actions?.clearNotification(toast.uid) },

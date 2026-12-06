@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
@@ -32,7 +33,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,18 +45,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.anix.dash.protocol.Geo
+import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.protocol.Place
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
+import dev.anix.dash.state.PendingPlace
+import kotlinx.coroutines.delay
+import java.util.Locale
 import dev.anix.dash.ui.components.Pill
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.components.numberText
@@ -61,116 +67,204 @@ import dev.anix.dash.ui.map.DashMap
 import dev.anix.dash.ui.theme.DashColors
 
 /**
- * The standalone map: search a place, preview the route, start in-app
- * turn-by-turn, set Home. Meant to be used while stopped; once riding, the
- * dash's map card shows the same route and banner.
+ * The standalone map: search a place (with the dash's own big-key keyboard), preview it,
+ * start in-app turn-by-turn, set Home, and manage offline maps. Meant to be used while
+ * stopped; once riding, the dash's map card and the turn popup show the same route.
  */
 @Composable
 fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) {
     val nav = DashRepository.nav
-    val focus = LocalFocusManager.current
     var query by remember { mutableStateOf(state.search.query) }
+    var typing by remember { mutableStateOf(false) }
+    var showOffline by remember { mutableStateOf(false) }
     var follow by remember { mutableStateOf(state.route != null) }
     var recenter by remember { mutableIntStateOf(0) }
     val routing = state.route != null
+    val pending = state.pending
+
+    // A search started from a shared link fills the box.
+    LaunchedEffect(state.search.query) { if (state.search.query.isNotEmpty()) query = state.search.query }
+    LaunchedEffect(routing) { if (routing) { typing = false; follow = true } }
 
     Box(Modifier.fillMaxSize().background(DashColors.Map)) {
         DashMap(
             position = state.position, headingDeg = state.headingDeg, route = state.route?.points,
             follow = follow, interactive = true, recenterKey = recenter, modifier = Modifier.fillMaxSize(),
-            onLongPress = { p -> nav?.navigateTo(Place("Dropped pin", "%.5f, %.5f".format(p.lat, p.lon), p)) },
+            onLongPress = { p ->
+                follow = false
+                nav?.preview(Place("Dropped pin", "%.5f, %.5f".format(Locale.US, p.lat, p.lon), p))
+            },
+            pin = pending?.place?.location,
         )
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
-            val panelWidth = if (maxWidth > maxHeight) 420.dp else maxWidth
+            val wide = maxWidth > maxHeight
+            val panelWidth = if (wide) 440.dp else maxWidth
             Column(Modifier.width(panelWidth), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SquareButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to dash", onClick = onBack)
                     if (!routing) {
-                        SearchField(
-                            query,
-                            onChange = { query = it; nav?.search(it) },
-                            onClear = { query = ""; nav?.clearSearch(); focus.clearFocus() },
-                            onSubmit = { nav?.search(query); focus.clearFocus() },
+                        SearchBox(
+                            query, active = typing,
+                            onTap = { typing = true; showOffline = false },
+                            onClear = { query = ""; nav?.clearSearch() },
                             modifier = Modifier.weight(1f),
                         )
                     } else {
-                        state.nav?.let { TurnBanner(it, null, Modifier.weight(1f, fill = false), maxWidth = 280.dp) }
+                        state.nav?.let { TurnBanner(it, null, Modifier.weight(1f, fill = false), maxWidth = 300.dp) }
                     }
                 }
 
                 if (!routing) {
                     val search = state.search
                     when {
-                        search.results.isNotEmpty() -> Results(search.results, home = state.home) { focus.clearFocus() }
+                        pending != null && !typing -> PendingCard(pending, state, onGo = { follow = true })
+                        search.results.isNotEmpty() -> Results(search.results, state, maxHeight = if (typing && wide) 190.dp else 320.dp) {
+                            typing = false; follow = false
+                        }
                         search.loading -> Note("Searching…")
                         search.error != null -> Note(search.error)
-                        state.home != null -> HomeRow(state.home)
-                        else -> Note("Search a place, or long-press the map to drop a pin.")
+                        query.isEmpty() -> Shortcuts(state, onPicked = { typing = false; follow = false })
                     }
                 }
                 state.routeError?.let { Note(it) }
                 if (state.routing) Note(if (state.route?.rerouting == true) "Rerouting…" else "Finding a route…")
+                if (routing && state.routeSource == "offline") Note("Offline route")
             }
 
             // Right-hand controls.
             Column(Modifier.align(Alignment.TopEnd), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SquareButton(Icons.Rounded.MyLocation, "Recenter", highlighted = follow) {
-                    follow = true; recenter++
+                SquareButton(Icons.Rounded.MyLocation, "Recenter", highlighted = follow) { follow = true; recenter++ }
+                SquareButton(
+                    if (state.voiceOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                    if (state.voiceOn) "Voice directions on" else "Voice directions off",
+                    highlighted = state.voiceOn,
+                ) { nav?.setVoice(!state.voiceOn) }
+                SquareButton(Icons.Rounded.DownloadForOffline, "Offline maps", highlighted = showOffline || state.offline.busy) {
+                    showOffline = !showOffline; typing = false
                 }
                 SquareButton(Icons.Rounded.Map, "Open Google Maps", onClick = openGoogleMaps)
+            }
+
+            if (showOffline) {
+                OfflinePanel(state.offline, onClose = { showOffline = false }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 66.dp))
             }
 
             if (routing) {
                 RouteBar(state, onStop = { nav?.stopNavigation(); follow = false }, modifier = Modifier.align(Alignment.BottomCenter))
             }
         }
+
+        if (typing && !routing) {
+            GloveKeyboard(
+                onKey = { c -> query = (query + c).take(60); nav?.search(query) },
+                onBackspace = { query = query.dropLast(1); if (query.isEmpty()) nav?.clearSearch() else nav?.search(query) },
+                onSearch = { typing = false; if (query.isNotBlank()) nav?.search(query) },
+                onHide = { typing = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 
+/** Looks like a text box; tapping it opens the glove keyboard instead of the system one. */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, onClear: () -> Unit, onSubmit: () -> Unit, modifier: Modifier) {
+private fun SearchBox(query: String, active: Boolean, onTap: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
     Row(
         modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
-            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp),
+            .border(if (active) 2.dp else 1.dp, if (active) DashColors.Blue else DashColors.GlassBorder, RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClickLabel = "Type a place", onClick = onTap).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Search, contentDescription = null, tint = DashColors.TextQuiet)
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Where to?", style = dashText(18.sp, FontWeight.Medium, DashColors.TextFaint))
-            BasicTextField(
-                value = query, onValueChange = onChange, singleLine = true,
-                textStyle = dashText(18.sp), cursorBrush = SolidColor(DashColors.Accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Text(
+            if (query.isEmpty()) "Where to?" else (if (query.length > 26) "…" + query.takeLast(25) else query) + if (active) "|" else "",
+            style = if (query.isEmpty()) dashText(19.sp, FontWeight.Medium, DashColors.TextFaint) else dashText(19.sp),
+            maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f),
+        )
         if (query.isNotEmpty()) {
             Icon(
                 Icons.Rounded.Close, contentDescription = "Clear search", tint = DashColors.TextQuiet,
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClear).padding(8.dp),
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClear).padding(9.dp),
             )
         }
     }
 }
 
 @Composable
-private fun Results(results: List<Place>, home: Place?, onPicked: () -> Unit) {
+private fun Results(results: List<Place>, state: DashState, maxHeight: Dp, onPicked: () -> Unit) {
     val nav = DashRepository.nav
     LazyColumn(
-        Modifier.heightIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+        Modifier.heightIn(max = maxHeight).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)),
     ) {
-        items(results) { place ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(place.name, style = dashText(17.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (place.detail.isNotEmpty()) Text(place.detail, style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                SmallButton("Set Home", outlined = true) { nav?.setHome(place) }
-                SmallButton("Go") { onPicked(); nav?.clearSearch(); nav?.navigateTo(place) }
+        items(results) { place -> PlaceRow(place, state.position, onTap = { onPicked(); nav?.preview(place) }) }
+    }
+}
+
+/** Home and recent places, shown before anything is typed. */
+@Composable
+private fun Shortcuts(state: DashState, onPicked: () -> Unit) {
+    val nav = DashRepository.nav
+    state.home?.let { HomeRow(it) }
+    if (state.recents.isNotEmpty()) {
+        LazyColumn(
+            Modifier.heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+                .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)),
+        ) {
+            items(state.recents) { place ->
+                PlaceRow(place, state.position, icon = Icons.Rounded.History, onTap = { onPicked(); nav?.preview(place) })
             }
+        }
+    } else if (state.home == null) {
+        Note("Tap the box to search, or long-press the map to drop a pin.")
+    }
+}
+
+@Composable
+private fun PlaceRow(place: Place, here: LatLon?, icon: ImageVector? = null, onTap: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onTap).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = DashColors.TextQuiet)
+        Column(Modifier.weight(1f)) {
+            Text(place.name, style = dashText(18.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (place.detail.isNotEmpty()) Text(place.detail, style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        here?.let { Text(Geo.formatDistance(Geo.distance(it, place.location)), style = numberText(18.sp, DashColors.Accent)) }
+    }
+}
+
+/** The place being previewed: Go, Set Home, Cancel, and the countdown for a shortcut-sent place. */
+@Composable
+private fun PendingCard(pending: PendingPlace, state: DashState, onGo: () -> Unit) {
+    val nav = DashRepository.nav
+    val place = pending.place
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (pending.autoStartAtMs != null) LaunchedEffect(pending) {
+        while (true) { now = System.currentTimeMillis(); delay(250) }
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xEE101622))
+            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(place.name, style = dashText(20.sp, FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (place.detail.isNotEmpty()) Text(place.detail, style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            state.position?.let { Text(Geo.formatDistance(Geo.distance(it, place.location)), style = numberText(22.sp, DashColors.Accent)) }
+        }
+        pending.autoStartAtMs?.let { at ->
+            val left = ((at - now) / 1000).coerceAtLeast(0)
+            Text("Starting the route in $left s", style = dashText(16.sp, FontWeight.Bold, DashColors.Accent))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmallButton("Go", modifier = Modifier.weight(1f)) { onGo(); nav?.navigateTo(place) }
+            SmallButton("Set Home", outlined = true) { nav?.setHome(place) }
+            SmallButton("Cancel", outlined = true) { nav?.cancelPending() }
         }
     }
 }
@@ -236,9 +330,9 @@ private fun SquareButton(icon: ImageVector, description: String, highlighted: Bo
 }
 
 @Composable
-private fun SmallButton(label: String, outlined: Boolean = false, onClick: () -> Unit) {
+private fun SmallButton(label: String, outlined: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.height(48.dp).clip(RoundedCornerShape(14.dp))
+        modifier.height(52.dp).clip(RoundedCornerShape(14.dp))
             .background(if (outlined) Color.Transparent else DashColors.Blue)
             .border(1.dp, if (outlined) Color.White.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),

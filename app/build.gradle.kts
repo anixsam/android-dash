@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":protocol"))
+    implementation(project(":brouter"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

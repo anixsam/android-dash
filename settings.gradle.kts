@@ -13,6 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "redmi-dash"
+rootProject.name = "ride-dash"
 include(":protocol")
+include(":brouter")
 include(":app")

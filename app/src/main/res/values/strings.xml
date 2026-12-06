@@ -1,6 +1,7 @@
 <resources>
-    <string name="app_name">Redmi Dash</string>
-    <string name="maps_listener_label">Redmi Dash: read Google Maps turns</string>
+    <string name="app_name">Ride Dash</string>
+    <string name="maps_listener_label">Ride Dash: read Google Maps turns</string>
     <string name="service_channel">Dash connection</string>
+    <string name="share_label">Navigate with Ride Dash</string>
     <string name="service_text">Linked to your iPhone and GPS</string>
 </resources>
