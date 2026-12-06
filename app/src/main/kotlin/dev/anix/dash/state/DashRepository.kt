@@ -47,6 +47,8 @@ interface NavActions {
     /** Show a place (dropped pin, recent) with Go / Set Home, without starting a route. */
     fun preview(place: Place)
     fun setVoice(on: Boolean)
+    /** Plan routes for a car, a motorcycle or on foot. Re-plans a running route. */
+    fun setTravelMode(mode: TravelMode)
     /** Download map, routing data and search index for [radiusKm] around the current position. */
     /** Download [radiusKm] around [center], or around the current position when null. */
     fun downloadOffline(radiusKm: Int, center: LatLon? = null)

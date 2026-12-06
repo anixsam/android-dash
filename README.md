@@ -82,6 +82,14 @@ District (80 km) or State (160 km) around where you are, and download on Wi-Fi:
 With data, search also asks Photon and merges the results, and trips that leave
 the offline area are routed by the public OSRM server.
 
+### Car, bike or walking
+
+The map's mode button (or Settings › Route for) switches how routes are planned:
+**Car** (90 km/h target), **Bike** (motorcycle: 70 km/h, avoids expressways) or
+**Walk** (paths and footways, 4.7 km/h). Changing it re-plans a running route.
+Times come from the routing engine's own speed model on OpenStreetMap roads, with
+no live traffic, so they won't match Google Maps exactly.
+
 ### Sending a place to the dash
 
 - **On the dash phone**: Share from Google Maps (or open a map link / `geo:` link)

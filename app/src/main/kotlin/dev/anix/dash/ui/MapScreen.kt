@@ -28,6 +28,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -57,6 +60,7 @@ import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.protocol.Place
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
+import dev.anix.dash.state.TravelMode
 import dev.anix.dash.state.PendingPlace
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -143,6 +147,14 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                     if (state.voiceOn) "Voice directions on" else "Voice directions off",
                     highlighted = state.voiceOn,
                 ) { nav?.setVoice(!state.voiceOn) }
+                SquareButton(
+                    when (state.travelMode) {
+                        TravelMode.CAR -> Icons.Rounded.DirectionsCar
+                        TravelMode.BIKE -> Icons.Rounded.TwoWheeler
+                        TravelMode.WALK -> Icons.AutoMirrored.Rounded.DirectionsWalk
+                    },
+                    "Route for: ${state.travelMode.label}. Tap to change.",
+                ) { nav?.setTravelMode(TravelMode.entries[(state.travelMode.ordinal + 1) % TravelMode.entries.size]) }
                 SquareButton(Icons.Rounded.DownloadForOffline, "Offline maps", highlighted = showOffline || state.offline.busy) {
                     showOffline = !showOffline; typing = false
                 }

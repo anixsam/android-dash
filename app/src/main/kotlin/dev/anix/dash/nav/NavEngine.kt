@@ -25,6 +25,7 @@ import dev.anix.dash.state.PendingPlace
 import dev.anix.dash.state.RouteState
 import dev.anix.dash.state.SearchState
 import dev.anix.dash.state.ShareMode
+import dev.anix.dash.state.TravelMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,7 +75,8 @@ class NavEngine(private val context: Context) : NavActions {
         DashRepository.nav = this
         DashRepository.update {
             it.copy(home = loadPlace(KEY_HOME), recents = loadRecents(), voiceOn = prefs.getBoolean(KEY_VOICE, true),
-                autoRoute = prefs.getBoolean(KEY_AUTO, false))
+                autoRoute = prefs.getBoolean(KEY_AUTO, false),
+                travelMode = runCatching { TravelMode.valueOf(prefs.getString(KEY_MODE, null) ?: "BIKE") }.getOrDefault(TravelMode.BIKE))
         }
         offline.load()
         scope.launch {
@@ -303,6 +305,17 @@ class NavEngine(private val context: Context) : NavActions {
         if (on) voice.say("Voice on")
     }
 
+    override fun setTravelMode(mode: TravelMode) {
+        prefs.edit().putString(KEY_MODE, mode.name).apply()
+        DashRepository.update { it.copy(travelMode = mode) }
+        DashRepository.log("Travel mode: ${mode.label}")
+        // Re-plan a running route for the new mode.
+        val s = DashRepository.state.value
+        val r = s.route ?: return
+        val here = s.position ?: return
+        requestRoute(here, r.destination, r.stops, reroute = false)
+    }
+
     private fun requestRoute(from: LatLon, to: Place, stops: List<Place>, reroute: Boolean) {
         routeJob?.cancel()
         DashRepository.update {
@@ -332,13 +345,19 @@ class NavEngine(private val context: Context) : NavActions {
     /** Offline when the road files cover every point, otherwise online; returns (route, source, error text). */
     private fun findRoute(points: List<LatLon>, stops: List<Place>): Triple<Route?, String, String> {
         var offlineError: String? = null
+        val mode = DashRepository.state.value.travelMode
         if (router.covers(points)) {
-            router.route(points).onSuccess { return Triple(RouteStops.addStops(it, stops.map { s -> s.name to s.location }), "offline", "") }
+            router.route(points, mode).onSuccess { return Triple(RouteStops.addStops(it, stops.map { s -> s.name to s.location }), "offline", "") }
                 .onFailure { offlineError = it.message; DashRepository.log("Offline routing failed: ${it.message}") }
         }
         if (online()) {
-            val url = "$OSRM/" + points.joinToString(";") { "${it.lon},${it.lat}" } + "?overview=full&geometries=geojson&steps=true"
-            runCatching { OsrmParser.parse(Http.get(url)) }.getOrNull()?.let { return Triple(it, "online", "") }
+            val base = if (mode == TravelMode.WALK) OSRM_FOOT else OSRM
+            val url = "$base/" + points.joinToString(";") { "${it.lon},${it.lat}" } + "?overview=full&geometries=geojson&steps=true"
+            runCatching { OsrmParser.parse(Http.get(url)) }.getOrNull()?.let {
+                // The public server only knows cars; a motorcycle in traffic is a little slower.
+                val timed = if (mode == TravelMode.BIKE) it.copy(durationS = it.durationS * BIKE_TIME_FACTOR) else it
+                return Triple(timed, "online", "")
+            }
         }
         val msg = when {
             offlineError != null -> "No route found offline ($offlineError)."
@@ -438,6 +457,9 @@ class NavEngine(private val context: Context) : NavActions {
     private companion object {
         const val PHOTON = "https://photon.komoot.io/api/"
         const val OSRM = "https://router.project-osrm.org/route/v1/driving"
+        const val OSRM_FOOT = "https://routing.openstreetmap.de/routed-foot/route/v1/foot"
+        const val BIKE_TIME_FACTOR = 1.15
+        const val KEY_MODE = "travel_mode"
         const val OFF_ROUTE_M = 60.0
         const val STOP_REACHED_M = 60.0
         const val START_IS_HERE_M = 1_000.0

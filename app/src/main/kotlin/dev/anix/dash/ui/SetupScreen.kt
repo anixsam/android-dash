@@ -39,6 +39,7 @@ import dev.anix.dash.settings.AppSettings
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
 import dev.anix.dash.state.LinkStatus
+import dev.anix.dash.state.TravelMode
 import dev.anix.dash.ui.components.GlassCard
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.theme.DashColors
@@ -78,9 +79,12 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
 private fun DisplayCard(state: DashState) {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Display", style = dashText(20.sp, FontWeight.Bold))
+            Text("Display and routing", style = dashText(20.sp, FontWeight.Bold))
             Choice("Theme", listOf("Dark", "Light"), if (state.lightTheme) 1 else 0) { AppSettings.setLight(it == 1) }
             Choice("Clock", listOf("12-hour", "24-hour"), if (state.clock24) 1 else 0) { AppSettings.setClock24(it == 1) }
+            Choice("Route for", TravelMode.entries.map { it.label }, state.travelMode.ordinal) {
+                DashRepository.nav?.setTravelMode(TravelMode.entries[it])
+            }
         }
     }
 }

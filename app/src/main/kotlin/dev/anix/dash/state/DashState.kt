@@ -6,6 +6,9 @@ import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.PlaybackState
 import dev.anix.dash.protocol.RemoteCommand
 
+/** Car and Bike (motorcycle) use roads; Bike also avoids expressways. Walk uses paths and footways. */
+enum class TravelMode(val label: String) { CAR("Car"), BIKE("Bike"), WALK("Walk") }
+
 enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_PHONE, CONNECTING, PAIRING, CONNECTED }
 
 data class CallInfo(
@@ -146,6 +149,8 @@ data class DashState(
     val appVisible: Boolean = false,
     val lightTheme: Boolean = false,
     val clock24: Boolean = true,
+    /** How routes are planned: roads, speeds and time estimates. */
+    val travelMode: TravelMode = TravelMode.BIKE,
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,
