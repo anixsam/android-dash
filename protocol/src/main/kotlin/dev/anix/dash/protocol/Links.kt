@@ -215,8 +215,8 @@ object RideData {
         val start = Regex("""\{\s*"rd"\s*:""").find(t)?.range?.first
             ?: t.indexOf('{').takeIf { it >= 0 && isData(t) } ?: return null
         val end = t.lastIndexOf('}')
-        if (end <= start) return null
-        val o = runCatching { org.json.JSONObject(t.substring(start, end + 1)) }.getOrNull() ?: return null
+        val o = (if (end > start) runCatching { org.json.JSONObject(t.substring(start, end + 1)) }.getOrNull() else null)
+            ?: return salvage(t.substring(start))
         val to = stop(o.opt("to"))
         val from = stop(o.opt("from"))
         val via = o.optJSONArray("via")?.let { a -> (0 until a.length()).mapNotNull { stop(a.opt(it)) } }.orEmpty()
@@ -225,6 +225,17 @@ object RideData {
         val stops = to?.let { listOf(from ?: RouteLinks.Stop(null, null)) + via + it }
         val go = if (o.has("go") && !o.isNull("go")) o.optBoolean("go") else null
         return Message(stops, url, go)
+    }
+
+    /**
+     * A message iOS cut short (a long Maps link can pass the notification length limit):
+     * keep the link as far as it got. The place and route parts of a Google link come
+     * before the long data part, so a cut link usually still works.
+     */
+    private fun salvage(t: String): Message? {
+        val url = Regex(""""url"\s*:\s*"((?:https?://|geo:)[^"\s]+)""").find(t)?.groupValues?.get(1) ?: return null
+        val go = Regex(""""go"\s*:\s*(true|false)""").find(t)?.groupValues?.get(1)?.toBooleanStrictOrNull()
+        return Message(null, url, go)
     }
 
     private fun stop(v: Any?): RouteLinks.Stop? = when (v) {

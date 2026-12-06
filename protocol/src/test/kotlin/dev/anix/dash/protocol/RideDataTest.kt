@@ -40,6 +40,10 @@ class RideDataTest {
         assertNull(RideData.find("""{"to":[1,2]}"""))
         assertTrue(RideData.isData("""{"rd":1,"to":"""))
         assertNull(RideData.find("""{"rd":1,"to":"""))
+        // Cut off by the notification length limit: keep the link.
+        val cut = RideData.find("""{"rd":1,"go":true,"url":"https://www.google.com/maps/dir/A/B/data=!4m2!4m1!3""")!!
+        assertEquals("https://www.google.com/maps/dir/A/B/data=!4m2!4m1!3", cut.url)
+        assertEquals(true, cut.go)
         assertNull(RideData.find("""{"rd":1,"to":[200,5]}"""))
     }
 }

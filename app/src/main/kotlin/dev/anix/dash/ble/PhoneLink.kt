@@ -652,8 +652,9 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             if (e.hasNegativeAction) write(client, controlPoint, AncsCommands.performAction(n.uid, Ancs.ACTION_NEGATIVE), "clear data ${n.uid}")
             if (e.preExisting) return
             val msg = RideData.find(text)
+            log("Ride Dash data (${n.message.length} chars): ${if (msg == null) "unreadable, trying it as a link" else "ok"}")
             if (msg == null) {
-                log("Ride Dash data message couldn't be read: ${n.message.take(80)}")
+                DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
                 return
             }
             val mode = when (msg.go) { true -> ShareMode.NOW; false -> ShareMode.PREVIEW; null -> ShareMode.COUNTDOWN }
