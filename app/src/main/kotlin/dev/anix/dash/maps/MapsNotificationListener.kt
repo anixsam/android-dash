@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
+import dev.anix.dash.protocol.Geo
 import dev.anix.dash.protocol.MapsNavParser
 import dev.anix.dash.state.DashRepository
 
@@ -22,7 +23,16 @@ class MapsNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (isMapsNav(sbn)) DashRepository.update { if (it.route != null) it else it.copy(nav = null, navIcon = null) }
+        if (!isMapsNav(sbn)) return
+        DashRepository.update { if (it.route != null) it else it.copy(nav = null, navIcon = null) }
+        // Google ended navigation. Close to the destination it counts as arrived.
+        val s = DashRepository.state.value
+        val trip = s.googleTrip ?: return
+        val here = s.position
+        if (here != null && Geo.distance(here, trip.destination.location) < 300) {
+            DashRepository.notifyLocal("You have arrived", trip.destination.name)
+        }
+        DashRepository.update { it.copy(googleTrip = null) }
     }
 
     private fun isMapsNav(sbn: StatusBarNotification) =

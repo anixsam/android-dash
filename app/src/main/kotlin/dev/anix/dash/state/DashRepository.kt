@@ -49,6 +49,10 @@ interface NavActions {
     fun setVoice(on: Boolean)
     /** Plan routes for a car, a motorcycle or on foot. Re-plans a running route. */
     fun setTravelMode(mode: TravelMode)
+    /** Navigate with Ride Dash's own routing or hand trips to Google Maps. */
+    fun setNavApp(app: NavApp)
+    /** Bring Google Maps (and its running navigation) to the front. */
+    fun openGoogleNav()
     /** Download map, routing data and search index for [radiusKm] around the current position. */
     /** Download [radiusKm] around [center], or around the current position when null. */
     fun downloadOffline(radiusKm: Int, center: LatLon? = null)
@@ -91,6 +95,11 @@ object DashRepository {
     fun removedOnIphone(uid: Long) = update { s ->
         s.copy(toasts = s.toasts.filterNot { it.uid == uid }, inbox = s.inbox.filterNot { !it.stale && it.toast.uid == uid })
     }
+
+    /** A note from the dash itself (arrived, stop reached): a bubble and a list entry. */
+    fun notifyLocal(title: String, message: String) = pushToast(
+        ToastInfo(uid = -System.nanoTime(), appName = "Ride Dash", title = title, message = message, canClear = false, clearLabel = ""),
+    )
 
     fun removeFromInbox(id: Long) = update { s -> s.copy(inbox = s.inbox.filterNot { it.id == id }) }
     fun clearInbox() = update { it.copy(inbox = emptyList(), unread = 0) }

@@ -104,7 +104,7 @@ class DashNav(
 fun DashScreen(state: DashState, nav: DashNav, modifier: Modifier = Modifier) {
     // Big map: the music card and tiles step aside and the map takes their room. It turns
     // on by itself when a route starts; the corner button switches it either way.
-    val routing = state.route != null || state.nav != null
+    val routing = state.route != null || state.nav != null || state.googleTrip != null
     var bigMap by rememberSaveable { mutableStateOf(routing) }
     LaunchedEffect(routing) { bigMap = routing }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -224,6 +224,8 @@ private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig
         DashMap(
             position = s.position, headingDeg = s.headingDeg, route = s.route?.points,
             follow = true, interactive = false, modifier = Modifier.fillMaxSize(),
+            pin = s.googleTrip?.destination?.location,
+            stops = s.googleTrip?.stops.orEmpty().map { it.location },
         )
         // The card itself is a button into the full map screen.
         Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open map", onClick = onOpen))

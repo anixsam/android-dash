@@ -55,7 +55,9 @@ class TurnOverlay(private val context: Context) {
             setContent {
                 run {
                     val s by DashRepository.state.collectAsStateWithLifecycle()
-                    s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh) }
+                    // Over Google Maps its own guidance is on screen: just a way back to the dash.
+                    if (s.googleTrip != null) BackToDashChip(s.speedKmh)
+                    else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh) }
                 }
             }
         }

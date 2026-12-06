@@ -65,3 +65,18 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modi
         }
     }
 }
+
+/** Over Google Maps: speed and a tap target back to the dash (the overlay opens it on tap). */
+@Composable
+fun BackToDashChip(speedKmh: Int?, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(20.dp)).background(DashColors.PanelDeep)
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(speedKmh?.toString() ?: "–", style = numberText(30.sp, DashColors.Accent))
+        Text("km/h", style = dashText(14.sp, color = DashColors.TextQuiet))
+        Text("Dash ›", style = dashText(17.sp, FontWeight.Bold))
+    }
+}

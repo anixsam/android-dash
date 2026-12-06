@@ -9,6 +9,11 @@ import dev.anix.dash.protocol.RemoteCommand
 /** Car and Bike (motorcycle) use roads; Bike also avoids expressways. Walk uses paths and footways. */
 enum class TravelMode(val label: String) { CAR("Car"), BIKE("Bike"), WALK("Walk") }
 
+enum class NavApp(val label: String) { DASH("Ride Dash"), GOOGLE("Google Maps") }
+
+/** [stops] still ahead, in order. */
+data class GoogleTrip(val destination: Place, val stops: List<Place>, val startedAtMs: Long)
+
 enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_PHONE, CONNECTING, PAIRING, CONNECTED }
 
 data class CallInfo(
@@ -151,6 +156,10 @@ data class DashState(
     val clock24: Boolean = true,
     /** How routes are planned: roads, speeds and time estimates. */
     val travelMode: TravelMode = TravelMode.BIKE,
+    /** Which app does the navigating. With Google Maps the dash only shows Google's guidance. */
+    val navigateWith: NavApp = NavApp.GOOGLE,
+    /** A trip handed to Google Maps: the dash watches GPS for its stops and destination. */
+    val googleTrip: GoogleTrip? = null,
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,

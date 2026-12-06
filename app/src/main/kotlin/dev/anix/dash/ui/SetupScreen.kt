@@ -40,6 +40,7 @@ import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
 import dev.anix.dash.state.LinkStatus
 import dev.anix.dash.state.TravelMode
+import dev.anix.dash.state.NavApp
 import dev.anix.dash.ui.components.GlassCard
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.theme.DashColors
@@ -82,6 +83,9 @@ private fun DisplayCard(state: DashState) {
             Text("Display and routing", style = dashText(20.sp, FontWeight.Bold))
             Choice("Theme", listOf("Dark", "Light"), if (state.lightTheme) 1 else 0) { AppSettings.setLight(it == 1) }
             Choice("Clock", listOf("12-hour", "24-hour"), if (state.clock24) 1 else 0) { AppSettings.setClock24(it == 1) }
+            Choice("Navigate with", NavApp.entries.map { it.label }, state.navigateWith.ordinal) {
+                DashRepository.nav?.setNavApp(NavApp.entries[it])
+            }
             Choice("Route for", TravelMode.entries.map { it.label }, state.travelMode.ordinal) {
                 DashRepository.nav?.setTravelMode(TravelMode.entries[it])
             }

@@ -1,6 +1,8 @@
 package dev.anix.dash.nav
 
 import android.content.Context
+import android.net.Uri
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.anix.dash.offline.Http
@@ -26,6 +28,8 @@ import dev.anix.dash.state.RouteState
 import dev.anix.dash.state.SearchState
 import dev.anix.dash.state.ShareMode
 import dev.anix.dash.state.TravelMode
+import dev.anix.dash.state.NavApp
+import dev.anix.dash.state.GoogleTrip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,6 +80,7 @@ class NavEngine(private val context: Context) : NavActions {
         DashRepository.update {
             it.copy(home = loadPlace(KEY_HOME), recents = loadRecents(), voiceOn = prefs.getBoolean(KEY_VOICE, true),
                 autoRoute = prefs.getBoolean(KEY_AUTO, false),
+                navigateWith = runCatching { NavApp.valueOf(prefs.getString(KEY_NAV_APP, null) ?: "GOOGLE") }.getOrDefault(NavApp.GOOGLE),
                 travelMode = runCatching { TravelMode.valueOf(prefs.getString(KEY_MODE, null) ?: "BIKE") }.getOrDefault(TravelMode.BIKE))
         }
         offline.load()
@@ -270,10 +275,75 @@ class NavEngine(private val context: Context) : NavActions {
             return
         }
         remember(place)
+        if (DashRepository.state.value.navigateWith == NavApp.GOOGLE) {
+            startGoogle(place, stops)
+            return
+        }
         requestRoute(from, place, stops, reroute = false)
     }
 
+    /**
+     * Hands the trip to Google Maps and starts its navigation. The dash plans nothing itself:
+     * it shows Google's own turns, distances and ETA, read from Maps' navigation notification.
+     */
+    private fun startGoogle(place: Place, stops: List<Place>) {
+        stopNavigation()
+        val mode = when (DashRepository.state.value.travelMode) {
+            TravelMode.CAR -> "driving"
+            TravelMode.BIKE -> "two-wheeler"
+            TravelMode.WALK -> "walking"
+        }
+        fun ll(p: Place) = "%.6f,%.6f".format(Locale.US, p.location.lat, p.location.lon)
+        val url = buildString {
+            append("https://www.google.com/maps/dir/?api=1&destination=").append(ll(place))
+            if (stops.isNotEmpty()) append("&waypoints=").append(Uri.encode(stops.joinToString("|") { ll(it) }))
+            append("&travelmode=").append(mode).append("&dir_action=navigate")
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .setPackage(GOOGLE_MAPS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val started = runCatching { context.startActivity(intent) }.isSuccess
+        if (!started) {
+            DashRepository.update { it.copy(routeError = "Google Maps isn't installed on this phone.") }
+            return
+        }
+        DashRepository.update { it.copy(googleTrip = GoogleTrip(place, stops, System.currentTimeMillis()), routeError = null) }
+        DashRepository.log("Google Maps: navigating to ${place.name}" + if (stops.isEmpty()) "" else " via ${stops.size} stop(s)")
+    }
+
+    override fun openGoogleNav() {
+        val intent = context.packageManager.getLaunchIntentForPackage(GOOGLE_MAPS)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        runCatching { context.startActivity(intent) }
+    }
+
+    override fun setNavApp(app: NavApp) {
+        prefs.edit().putString(KEY_NAV_APP, app.name).apply()
+        DashRepository.update { it.copy(navigateWith = app) }
+        DashRepository.log("Navigate with: ${app.label}")
+    }
+
+    /** Arrival and stop alerts for a Google Maps trip, from the dash's own GPS. */
+    private fun watchGoogleTrip(p: LatLon) {
+        val trip = DashRepository.state.value.googleTrip ?: return
+        val next = trip.stops.firstOrNull()
+        if (next != null && Geo.distance(p, next.location) < STOP_REACHED_M) {
+            DashRepository.update { it.copy(googleTrip = trip.copy(stops = trip.stops.drop(1))) }
+            reached(next.name, stop = true)
+        } else if (next == null && Geo.distance(p, trip.destination.location) < ARRIVED_M) {
+            DashRepository.update { it.copy(googleTrip = null) }
+            reached(trip.destination.name, stop = false)
+        }
+    }
+
+    /** A bubble for a reached stop or the destination. Google Maps speaks its own, and the
+     * voice planner already says "You have arrived", so only the dash's stops are spoken here. */
+    private fun reached(name: String, stop: Boolean, speak: Boolean = false) {
+        DashRepository.log(if (stop) "Reached stop $name" else "Arrived at $name")
+        DashRepository.notifyLocal(if (stop) "Stop reached" else "You have arrived", name)
+        if (speak) voice.say("Stop reached: $name")
+    }
+
     override fun stopNavigation() {
+        DashRepository.update { it.copy(googleTrip = null) }
         routeJob?.cancel()
         guidance = null
         planner.reset()
@@ -368,6 +438,7 @@ class NavEngine(private val context: Context) : NavActions {
     }
 
     private fun onPosition(p: LatLon) {
+        watchGoogleTrip(p)
         val g = guidance ?: return
         val s = g.update(p) ?: return
         val arrival = SimpleDateFormat(dev.anix.dash.state.clockPattern(DashRepository.state.value.clock24), Locale.getDefault()).format(Date(System.currentTimeMillis() + (s.remainingS * 1000).toLong()))
@@ -379,11 +450,14 @@ class NavEngine(private val context: Context) : NavActions {
         val next = DashRepository.state.value.route?.stops?.firstOrNull()
         if (next != null && Geo.distance(p, next.location) < STOP_REACHED_M) {
             DashRepository.update { st -> st.copy(route = st.route?.let { r -> r.copy(stops = r.stops.drop(1)) }) }
-            DashRepository.log("Reached stop ${next.name}")
+            reached(next.name, stop = true, speak = true)
         }
 
         if (s.arrived) {
-            if (arrivedAtMs == 0L) arrivedAtMs = System.currentTimeMillis()
+            if (arrivedAtMs == 0L) {
+                arrivedAtMs = System.currentTimeMillis()
+                DashRepository.state.value.route?.destination?.name?.let { reached(it, stop = false) }
+            }
             else if (System.currentTimeMillis() - arrivedAtMs > 30_000) stopNavigation()
             return
         }
@@ -460,6 +534,9 @@ class NavEngine(private val context: Context) : NavActions {
         const val OSRM_FOOT = "https://routing.openstreetmap.de/routed-foot/route/v1/foot"
         const val BIKE_TIME_FACTOR = 1.15
         const val KEY_MODE = "travel_mode"
+        const val KEY_NAV_APP = "nav_app"
+        const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        const val ARRIVED_M = 50.0
         const val OFF_ROUTE_M = 60.0
         const val STOP_REACHED_M = 60.0
         const val START_IS_HERE_M = 1_000.0

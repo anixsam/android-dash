@@ -49,7 +49,7 @@ class DashService : LifecycleService() {
         overlay = TurnOverlay(this)
         // Float the turn card over other apps while routing with the dash in the background.
         lifecycleScope.launch {
-            DashRepository.state.map { it.route != null && it.nav != null && !it.appVisible }
+            DashRepository.state.map { ((it.route != null && it.nav != null) || it.googleTrip != null) && !it.appVisible }
                 .distinctUntilChanged().collect(overlay::update)
         }
         handler.post { link.start(); speed.start() }

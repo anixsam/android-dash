@@ -99,8 +99,8 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                 follow = false
                 nav?.preview(Place("Dropped pin", "%.5f, %.5f".format(Locale.US, p.lat, p.lon), p))
             },
-            pin = pending?.place?.location,
-            stops = (pending?.stops ?: state.route?.stops.orEmpty()).map { it.location },
+            pin = pending?.place?.location ?: state.googleTrip?.destination?.location,
+            stops = (pending?.stops ?: state.googleTrip?.stops ?: state.route?.stops.orEmpty()).map { it.location },
             onCameraIdle = { mapCenter = it },
         )
 
@@ -165,8 +165,11 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                 OfflinePanel(state.offline, hasGps = state.position != null, mapCenter = mapCenter, onClose = { showOffline = false }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 66.dp))
             }
 
-            if (routing) {
-                RouteBar(state, onStop = { nav?.stopNavigation(); follow = false }, modifier = Modifier.align(Alignment.BottomCenter))
+            if (routing || state.googleTrip != null) {
+                RouteBar(
+                    state, onStop = { nav?.stopNavigation(); follow = false },
+                    onOpenGoogle = { nav?.openGoogleNav() }, modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
 
@@ -317,8 +320,9 @@ private fun HomeRow(home: Place) {
 }
 
 @Composable
-private fun RouteBar(state: DashState, onStop: () -> Unit, modifier: Modifier) {
+private fun RouteBar(state: DashState, onStop: () -> Unit, onOpenGoogle: () -> Unit, modifier: Modifier) {
     val n = state.nav
+    val google = state.googleTrip
     Row(
         modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(start = 18.dp, end = 8.dp),
@@ -329,15 +333,23 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, modifier: Modifier) {
             Text(" km/h", style = dashText(15.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 8.dp))
         }
         Column(Modifier.weight(1f)) {
-            val next = state.route?.stops?.firstOrNull()
+            val next = google?.stops?.firstOrNull() ?: state.route?.stops?.firstOrNull()
             Text(
-                if (next != null) "Next stop: ${next.name}" else state.route?.destination?.name.orEmpty(),
+                if (next != null) "Next stop: ${next.name}" else (google?.destination ?: state.route?.destination)?.name.orEmpty(),
                 style = dashText(17.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOfNotNull(n?.remainingDistance, n?.remainingTime, n?.arrival?.let { "arrive $it" }).joinToString(" · "),
+                listOfNotNull(n?.remainingDistance, n?.remainingTime, n?.arrival?.let { "arrive $it" }).joinToString(" · ")
+                    .ifEmpty { if (google != null) "Navigating in Google Maps" else "" },
                 style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet),
             )
+        }
+        if (google != null) {
+            Box(
+                Modifier.height(56.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.BlueDeep)
+                    .clickable(role = Role.Button, onClick = onOpenGoogle).padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Google Maps", style = dashText(17.sp, FontWeight.Bold)) }
         }
         Box(
             Modifier.height(56.dp).clip(RoundedCornerShape(16.dp))

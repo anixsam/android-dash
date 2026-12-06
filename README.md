@@ -82,6 +82,18 @@ District (80 km) or State (160 km) around where you are, and download on Wi-Fi:
 With data, search also asks Photon and merges the results, and trips that leave
 the offline area are routed by the public OSRM server.
 
+### Navigate with Google Maps (default)
+
+Settings › Navigate with: **Google Maps** or **Ride Dash**. With Google Maps, Go (or a
+place or route sent from the phone) opens Google Maps navigation on the dash phone,
+stops included, in the travel mode below (two-wheeler for Bike). The dash plans
+nothing itself: its turn card, distance and ETA are Google's own, read from Maps'
+navigation notification. The dash map shows the destination and stops as pins
+(Google doesn't share its route line). Over Google Maps a small chip shows speed
+and taps back to the dash; the dash's route bar has a Google Maps button to go back.
+Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
+For use without data, download an offline area in Google Maps too.
+
 ### Car, bike or walking
 
 The map's mode button (or Settings › Route for) switches how routes are planned:
