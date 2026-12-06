@@ -29,6 +29,8 @@ import dev.anix.dash.state.SearchState
 import dev.anix.dash.state.ShareMode
 import dev.anix.dash.state.TravelMode
 import dev.anix.dash.state.NavApp
+import dev.anix.dash.service.HolderReminder
+import dev.anix.dash.protocol.LineMatch
 import dev.anix.dash.state.GoogleTrip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -307,6 +309,15 @@ class NavEngine(private val context: Context) : NavActions {
             return
         }
         DashRepository.update { it.copy(googleTrip = GoogleTrip(place, stops, System.currentTimeMillis()), routeError = null) }
+        // Our own line for the map, shown only if it matches Google's distance (checked when
+        // Google's first navigation notification arrives) and only while we stay on it.
+        val from = DashRepository.state.value.position
+        if (from != null) routeJob = scope.launch {
+            val (r, _, _) = findRoute(listOf(from) + stops.map { it.location } + place.location, stops)
+            if (r != null) DashRepository.update { s ->
+                s.copy(googleTrip = s.googleTrip?.takeIf { it.destination == place }?.copy(line = r.points, lineM = r.distanceM))
+            }
+        }
         DashRepository.log("Google Maps: navigating to ${place.name}" + if (stops.isEmpty()) "" else " via ${stops.size} stop(s)")
     }
 
@@ -324,6 +335,11 @@ class NavEngine(private val context: Context) : NavActions {
     /** Arrival and stop alerts for a Google Maps trip, from the dash's own GPS. */
     private fun watchGoogleTrip(p: LatLon) {
         val trip = DashRepository.state.value.googleTrip ?: return
+        val line = trip.shownLine
+        if (line != null && LineMatch.offLine(p, line) > OFF_LINE_M) {
+            DashRepository.update { it.copy(googleTrip = it.googleTrip?.copy(lineOk = false)) }
+            DashRepository.log("Left the dash's line; Google's guidance only")
+        }
         val next = trip.stops.firstOrNull()
         if (next != null && Geo.distance(p, next.location) < STOP_REACHED_M) {
             DashRepository.update { it.copy(googleTrip = trip.copy(stops = trip.stops.drop(1))) }
@@ -340,6 +356,7 @@ class NavEngine(private val context: Context) : NavActions {
         DashRepository.log(if (stop) "Reached stop $name" else "Arrived at $name")
         DashRepository.notifyLocal(if (stop) "Stop reached" else "You have arrived", name)
         if (speak) voice.say("Stop reached: $name")
+        if (!stop) HolderReminder.check(context, HolderReminder.watch.onArrived())
     }
 
     override fun stopNavigation() {
@@ -537,6 +554,7 @@ class NavEngine(private val context: Context) : NavActions {
         const val KEY_NAV_APP = "nav_app"
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
         const val ARRIVED_M = 50.0
+        const val OFF_LINE_M = 150.0
         const val OFF_ROUTE_M = 60.0
         const val STOP_REACHED_M = 60.0
         const val START_IS_HERE_M = 1_000.0

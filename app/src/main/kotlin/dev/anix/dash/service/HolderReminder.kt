@@ -1,0 +1,59 @@
+package dev.anix.dash.service
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import dev.anix.dash.MainActivity
+import dev.anix.dash.protocol.RideWatch
+import dev.anix.dash.state.DashRepository
+
+/**
+ * "Take the dash phone off the holder": fires once at the end of a ride (bike power off,
+ * the pocket phone walking away, a long stop, or arrival). Sounds, vibrates and brings the
+ * dash to the front with a big card.
+ */
+object HolderReminder {
+    val watch = RideWatch()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun check(context: Context, reason: RideWatch.Reason?) {
+        reason ?: return
+        val s = DashRepository.state.value
+        if (!s.holderReminderOn) return
+        val text = when (reason) {
+            RideWatch.Reason.POWER_OFF -> "Bike switched off. Take the dash phone with you."
+            RideWatch.Reason.PHONE_LEFT -> "Your phone is walking away. Don't leave the dash phone on the handlebar!"
+            RideWatch.Reason.PARKED -> "Parked? Take the dash phone off the holder."
+            RideWatch.Reason.ARRIVED -> "You've arrived. Remember to take the dash phone."
+        }
+        DashRepository.log("Holder reminder: $reason")
+        DashRepository.update { it.copy(holderReminder = text) }
+        val urgent = reason == RideWatch.Reason.POWER_OFF || reason == RideWatch.Reason.PHONE_LEFT
+        main.post { alert(context.applicationContext, if (urgent) 3 else 1) }
+    }
+
+    private fun alert(context: Context, times: Int) {
+        runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val tone = runCatching { RingtoneManager.getRingtone(context, uri) }.getOrNull()
+        tone?.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        val vib = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        repeat(times) { i ->
+            main.postDelayed({
+                if (DashRepository.state.value.holderReminder == null) return@postDelayed // dismissed
+                runCatching { tone?.play() }
+                runCatching { vib?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1)) }
+            }, i * 2_500L)
+        }
+    }
+}

@@ -4,7 +4,10 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
+import android.content.Intent
+import dev.anix.dash.MainActivity
 import dev.anix.dash.protocol.Geo
+import dev.anix.dash.protocol.LineMatch
 import dev.anix.dash.protocol.MapsNavParser
 import dev.anix.dash.state.DashRepository
 
@@ -51,6 +54,24 @@ class MapsNotificationListener : NotificationListenerService() {
         }.getOrNull()
         // The in-app route wins over Google Maps while it runs.
         DashRepository.update { if (it.route != null) it else it.copy(nav = nav, navIcon = icon) }
+        val trip = DashRepository.state.value.googleTrip ?: return
+        // Check our line against Google's trip length once, at the start.
+        if (trip.lineOk == null && trip.line != null) {
+            val googleM = LineMatch.parseDistance(nav?.remainingDistance)
+            if (googleM != null) {
+                val ok = LineMatch.agrees(trip.lineM, googleM)
+                DashRepository.log("Route line ${if (ok) "matches" else "differs from"} Google (${trip.lineM.toInt()} m vs ${googleM.toInt()} m)")
+                DashRepository.update { it.copy(googleTrip = it.googleTrip?.copy(lineOk = ok)) }
+            }
+        }
+        // Google has started navigating: bring the dash back to the front; Maps keeps guiding behind it.
+        if (!trip.returned) {
+            DashRepository.update { it.copy(googleTrip = it.googleTrip?.copy(returned = true)) }
+            if (!DashRepository.state.value.appVisible) runCatching {
+                startActivity(Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
+        }
     }
 
     private companion object { const val MAPS_PACKAGE = "com.google.android.apps.maps" }

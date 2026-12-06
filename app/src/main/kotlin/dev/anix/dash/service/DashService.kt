@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import dev.anix.dash.state.DashRepository
+import dev.anix.dash.state.LinkStatus
 
 /**
  * Owns the iPhone link, GPS and battery state for as long as the dash runs,
@@ -53,6 +54,22 @@ class DashService : LifecycleService() {
                 .distinctUntilChanged().collect(overlay::update)
         }
         handler.post { link.start(); speed.start() }
+        // End-of-ride reminder: speed every 2 s, bike power off, the pocket phone leaving.
+        lifecycleScope.launch {
+            while (true) {
+                HolderReminder.check(this@DashService, HolderReminder.watch.onSpeed(System.currentTimeMillis(), DashRepository.state.value.speedKmh))
+                kotlinx.coroutines.delay(2_000)
+            }
+        }
+        lifecycleScope.launch {
+            var was = DashRepository.state.value.link
+            DashRepository.state.map { it.link }.distinctUntilChanged().collect { now ->
+                if (was == LinkStatus.CONNECTED && now != LinkStatus.CONNECTED && now != LinkStatus.BLUETOOTH_OFF) {
+                    HolderReminder.check(this@DashService, HolderReminder.watch.onPhoneLost())
+                }
+                was = now
+            }
+        }
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
         DashRepository.log("Dash service started")
@@ -96,6 +113,9 @@ class DashService : LifecycleService() {
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            if (DashRepository.state.value.usbPower && !plugged) {
+                HolderReminder.check(this@DashService, HolderReminder.watch.onPowerLost())
+            }
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
             val temp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f

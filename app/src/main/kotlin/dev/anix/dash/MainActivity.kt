@@ -46,6 +46,7 @@ import dev.anix.dash.ui.MapScreen
 import dev.anix.dash.ui.NotificationBubbles
 import dev.anix.dash.ui.NotificationsScreen
 import dev.anix.dash.ui.PhonesPanel
+import dev.anix.dash.ui.ReminderCard
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
 import dev.anix.dash.ui.TurnPopup
@@ -146,6 +147,8 @@ class MainActivity : ComponentActivity() {
                     TurnPopup(turn, state.route?.destination?.name, state.speedKmh,
                         Modifier.align(Alignment.BottomEnd).padding(16.dp))
                 }
+
+                state.holderReminder?.let { ReminderCard(it) }
 
                 val call = state.call
                 if (call != null && !call.hidden) {

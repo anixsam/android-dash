@@ -222,7 +222,7 @@ private fun Rail(nav: DashNav, unread: Int, vertical: Boolean, modifier: Modifie
 private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig: () -> Unit, modifier: Modifier) {
     Box(modifier.clip(CardShape).background(DashColors.Map).border(1.dp, DashColors.GlassBorder, CardShape)) {
         DashMap(
-            position = s.position, headingDeg = s.headingDeg, route = s.route?.points,
+            position = s.position, headingDeg = s.headingDeg, route = s.route?.points ?: s.googleTrip?.shownLine,
             follow = true, interactive = false, modifier = Modifier.fillMaxSize(),
             pin = s.googleTrip?.destination?.location,
             stops = s.googleTrip?.stops.orEmpty().map { it.location },

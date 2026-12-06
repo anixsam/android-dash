@@ -12,7 +12,20 @@ enum class TravelMode(val label: String) { CAR("Car"), BIKE("Bike"), WALK("Walk"
 enum class NavApp(val label: String) { DASH("Ride Dash"), GOOGLE("Google Maps") }
 
 /** [stops] still ahead, in order. */
-data class GoogleTrip(val destination: Place, val stops: List<Place>, val startedAtMs: Long)
+data class GoogleTrip(
+    val destination: Place,
+    val stops: List<Place>,
+    val startedAtMs: Long,
+    /** The dash's own line for the trip, drawn only while it matches Google's ([lineOk]). */
+    val line: List<LatLon>? = null,
+    val lineM: Double = 0.0,
+    /** null until checked against Google's distance; false once it disagrees or we leave it. */
+    val lineOk: Boolean? = null,
+    /** The dash came back to the front after Google started navigating. */
+    val returned: Boolean = false,
+) {
+    val shownLine get() = line?.takeIf { lineOk == true }
+}
 
 enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_PHONE, CONNECTING, PAIRING, CONNECTED }
 
@@ -160,6 +173,9 @@ data class DashState(
     val navigateWith: NavApp = NavApp.GOOGLE,
     /** A trip handed to Google Maps: the dash watches GPS for its stops and destination. */
     val googleTrip: GoogleTrip? = null,
+    /** "Take the dash phone" card text while showing. */
+    val holderReminder: String? = null,
+    val holderReminderOn: Boolean = true,
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,

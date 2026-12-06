@@ -88,11 +88,22 @@ Settings › Navigate with: **Google Maps** or **Ride Dash**. With Google Maps, 
 place or route sent from the phone) opens Google Maps navigation on the dash phone,
 stops included, in the travel mode below (two-wheeler for Bike). The dash plans
 nothing itself: its turn card, distance and ETA are Google's own, read from Maps'
-navigation notification. The dash map shows the destination and stops as pins
-(Google doesn't share its route line). Over Google Maps a small chip shows speed
+navigation notification. Once Google starts navigating, the dash comes back to the
+front and Google keeps guiding behind it. Google doesn't share its route line, so
+the dash draws its own line for the trip only when its length matches Google's
+(within 10 %) and hides it as soon as you leave it; otherwise just the destination
+and stop pins. Over Google Maps a small chip shows speed
 and taps back to the dash; the dash's route bar has a Google Maps button to go back.
 Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
 For use without data, download an offline area in Google Maps too.
+
+### Holder reminder
+
+At the end of a ride (at least 3 minutes moving) the dash reminds you to take the
+phone off the handlebar: when the bike's power to the phone goes off while stopped,
+when your pocket phone's Bluetooth link drops while stopped (you walked away), after
+5 minutes parked, or on arrival. It sounds, vibrates and shows a full-screen card.
+Settings › Holder reminder turns it off.
 
 ### Car, bike or walking
 

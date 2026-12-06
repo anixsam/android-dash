@@ -93,7 +93,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
 
     Box(Modifier.fillMaxSize().background(DashColors.Map)) {
         DashMap(
-            position = state.position, headingDeg = state.headingDeg, route = state.route?.points,
+            position = state.position, headingDeg = state.headingDeg, route = state.route?.points ?: state.googleTrip?.shownLine,
             follow = follow, interactive = true, recenterKey = recenter, modifier = Modifier.fillMaxSize(),
             onLongPress = { p ->
                 follow = false
