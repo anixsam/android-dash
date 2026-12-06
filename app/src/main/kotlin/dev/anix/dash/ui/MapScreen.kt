@@ -77,6 +77,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
     var query by remember { mutableStateOf(state.search.query) }
     var typing by remember { mutableStateOf(false) }
     var showOffline by remember { mutableStateOf(false) }
+    var mapCenter by remember { mutableStateOf<LatLon?>(null) }
     var follow by remember { mutableStateOf(state.route != null) }
     var recenter by remember { mutableIntStateOf(0) }
     val routing = state.route != null
@@ -96,6 +97,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
             },
             pin = pending?.place?.location,
             stops = (pending?.stops ?: state.route?.stops.orEmpty()).map { it.location },
+            onCameraIdle = { mapCenter = it },
         )
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
@@ -148,7 +150,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
             }
 
             if (showOffline) {
-                OfflinePanel(state.offline, onClose = { showOffline = false }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 66.dp))
+                OfflinePanel(state.offline, hasGps = state.position != null, mapCenter = mapCenter, onClose = { showOffline = false }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 66.dp))
             }
 
             if (routing) {

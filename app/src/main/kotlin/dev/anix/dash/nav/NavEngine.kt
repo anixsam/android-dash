@@ -380,10 +380,10 @@ class NavEngine(private val context: Context) : NavActions {
 
     // --- offline maps ----------------------------------------------------------
 
-    override fun downloadOffline(radiusKm: Int) {
-        val here = DashRepository.state.value.position
+    override fun downloadOffline(radiusKm: Int, center: LatLon?) {
+        val here = center ?: DashRepository.state.value.position
         if (here == null) {
-            DashRepository.update { it.copy(offline = it.offline.copy(message = "Waiting for GPS to know which area to download.")) }
+            DashRepository.update { it.copy(offline = it.offline.copy(message = "No GPS fix yet. Pick \"Map view\" and move the map to the area you want.")) }
             return
         }
         if (!online()) {

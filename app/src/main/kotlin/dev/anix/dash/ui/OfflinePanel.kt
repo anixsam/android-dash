@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.OfflinePhase
 import dev.anix.dash.state.OfflineState
@@ -39,12 +43,22 @@ private val SIZES = listOf(30 to "City", 80 to "District", 160 to "State")
 
 /** Download, check and delete the offline area (map, routing data, search index). */
 @Composable
-fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun OfflinePanel(
+    offline: OfflineState,
+    hasGps: Boolean,
+    mapCenter: LatLon?,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val nav = DashRepository.nav
     var radius by remember { mutableIntStateOf(offline.area?.radiusKm ?: 80) }
+    // Around me needs a position; without one (indoors, no fix yet) use the map view.
+    var aroundMe by remember { mutableStateOf(hasGps) }
+    val center = if (aroundMe) null else mapCenter
     Column(
         modifier.width(400.dp).clip(RoundedCornerShape(22.dp)).background(DashColors.PanelDeep)
-            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(22.dp)).padding(18.dp),
+            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(22.dp))
+            .verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -53,7 +67,7 @@ fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier 
         }
         val area = offline.area
         Text(
-            if (area == null) "Nothing downloaded yet. Pick an area around where you are now. Map, routing and search then work without data."
+            if (area == null) "Nothing downloaded yet. Pick an area around you or around the map view. Map, routing and search then work without data."
             else "${area.radiusKm} km around ${"%.3f, %.3f".format(area.center.lat, area.center.lon)} · " +
                 "${area.bytes / 1_000_000} MB · ${area.places} places · " +
                 DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(area.downloadedAtMs)),
@@ -71,7 +85,28 @@ fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier 
             offline.message?.let { Text(it, style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet)) }
             PanelButton("Stop download", outlined = true) { nav?.cancelOfflineDownload() }
         } else {
-            Text("Area around you", style = dashText(16.sp, FontWeight.Bold))
+            Text("Centre", style = dashText(16.sp, FontWeight.Bold))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((me, label) in listOf(true to "Around me", false to "Map view")) {
+                    val on = me == aroundMe
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) DashColors.BlueDeep else DashColors.Ink.copy(alpha = 0.08f))
+                            .clickable(role = Role.RadioButton) { aroundMe = me },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, style = dashText(16.sp, FontWeight.Bold)) }
+                }
+            }
+            Text(
+                when {
+                    aroundMe && !hasGps -> "No GPS fix yet (indoors?). Pick Map view and move the map to the area."
+                    aroundMe -> "Centred on where you are now."
+                    mapCenter == null -> "Move the map to the area you want."
+                    else -> "Centred on the middle of the map: %.3f, %.3f. Close this and move the map to change it.".format(mapCenter.lat, mapCenter.lon)
+                },
+                style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet),
+            )
+            Text("Size", style = dashText(16.sp, FontWeight.Bold))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((km, label) in SIZES) {
                     val on = km == radius
@@ -92,7 +127,7 @@ fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier 
             )
             offline.message?.let { Text(it, style = dashText(15.sp, FontWeight.Medium, if (offline.phase == OfflinePhase.FAILED) DashColors.DeclineHi else DashColors.TextQuiet)) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PanelButton(if (area == null) "Download" else "Download again", modifier = Modifier.weight(1f)) { nav?.downloadOffline(radius) }
+                PanelButton(if (area == null) "Download" else "Download again", modifier = Modifier.weight(1f)) { nav?.downloadOffline(radius, center) }
                 if (area != null) PanelButton("Delete", outlined = true) { nav?.deleteOffline() }
             }
         }

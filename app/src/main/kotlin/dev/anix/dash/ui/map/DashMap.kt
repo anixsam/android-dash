@@ -61,6 +61,8 @@ fun DashMap(
     pin: LatLon? = null,
     /** Stops on a shared route or the running one. */
     stops: List<LatLon> = emptyList(),
+    /** Where the map is centred, each time it stops moving. */
+    onCameraIdle: ((LatLon) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -68,6 +70,7 @@ fun DashMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     val longPress by rememberUpdatedState(onLongPress)
+    val cameraIdle by rememberUpdatedState(onCameraIdle)
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, e ->
@@ -97,6 +100,9 @@ fun DashMap(
                 isTiltGesturesEnabled = false
                 isCompassEnabled = interactive
                 isLogoEnabled = false
+            }
+            m.addOnCameraIdleListener {
+                m.cameraPosition.target?.let { t -> cameraIdle?.invoke(LatLon(t.latitude, t.longitude)) }
             }
             m.addOnMapLongClickListener { p ->
                 longPress?.invoke(LatLon(p.latitude, p.longitude)); longPress != null

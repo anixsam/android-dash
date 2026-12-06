@@ -1,5 +1,6 @@
 package dev.anix.dash.state
 
+import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.RemoteCommand
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +48,8 @@ interface NavActions {
     fun preview(place: Place)
     fun setVoice(on: Boolean)
     /** Download map, routing data and search index for [radiusKm] around the current position. */
-    fun downloadOffline(radiusKm: Int)
+    /** Download [radiusKm] around [center], or around the current position when null. */
+    fun downloadOffline(radiusKm: Int, center: LatLon? = null)
     fun cancelOfflineDownload()
     fun deleteOffline()
 }

@@ -14,9 +14,16 @@ import kotlin.math.roundToInt
 @SuppressLint("MissingPermission") // Started only after location permission is granted.
 class SpeedTracker(context: Context, private val looper: Looper) : LocationListener {
     private val lm = context.getSystemService(LocationManager::class.java)
+    private val prefs = context.getSharedPreferences("location", Context.MODE_PRIVATE)
     private val recent = ArrayDeque<Float>()
+    private var savedAtMs = 0L
 
     fun start() {
+        // Indoors GPS may take ages or never fix: start from the last position we know, so
+        // the map and the offline download have somewhere to begin.
+        if (DashRepository.state.value.position == null) lastKnown()?.let { here ->
+            DashRepository.update { it.copy(position = it.position ?: here) }
+        }
         if (lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) {
             DashRepository.log("GPS is off: speed unavailable")
             return
@@ -26,9 +33,24 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
 
     fun stop() = lm?.removeUpdates(this)
 
+    private fun lastKnown(): LatLon? {
+        val fresh = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { p -> runCatching { lm?.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time }
+            ?.let { LatLon(it.latitude, it.longitude) }
+        if (fresh != null) return fresh
+        val lat = prefs.getFloat("lat", Float.NaN); val lon = prefs.getFloat("lon", Float.NaN)
+        return if (lat.isNaN() || lon.isNaN()) null else LatLon(lat.toDouble(), lon.toDouble())
+    }
+
     override fun onLocationChanged(location: Location) {
         val here = LatLon(location.latitude, location.longitude)
         DashRepository.update { it.copy(position = here) }
+        val now = System.currentTimeMillis()
+        if (now - savedAtMs > 60_000) {
+            savedAtMs = now
+            prefs.edit().putFloat("lat", here.lat.toFloat()).putFloat("lon", here.lon.toFloat()).apply()
+        }
         val usable = location.hasSpeed() &&
             (!location.hasSpeedAccuracy() || location.speedAccuracyMetersPerSecond < MAX_SPEED_ERROR_MS)
         if (!usable) {
