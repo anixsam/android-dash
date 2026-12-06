@@ -21,6 +21,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.anix.dash.MainActivity
 import dev.anix.dash.state.DashRepository
+import dev.anix.dash.ui.BackToDashChip
 import dev.anix.dash.ui.TurnPopup
 import kotlin.math.abs
 
