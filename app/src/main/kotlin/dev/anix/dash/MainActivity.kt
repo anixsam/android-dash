@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +42,7 @@ import dev.anix.dash.state.DashRepository
 import dev.anix.dash.ui.CallOverlay
 import dev.anix.dash.ui.DashNav
 import dev.anix.dash.ui.DashScreen
+import dev.anix.dash.ui.MapScreen
 import dev.anix.dash.ui.NotificationToast
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
         watchPowerAndHeat()
 
         val nav = DashNav(
+            openMap = { showMap = true },
             openMaps = ::openMaps,
             goHome = ::goHome,
             openSetup = { showSetup = true },
@@ -105,6 +108,9 @@ class MainActivity : ComponentActivity() {
                             onBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                             onClose = if (needsSetup) null else ({ showSetup = false }),
                         )
+                    } else if (showMap) {
+                        BackHandler { showMap = false }
+                        MapScreen(state, onBack = { showMap = false }, openGoogleMaps = ::openMaps)
                     } else {
                         DashScreen(state, nav)
                     }
@@ -133,6 +139,7 @@ class MainActivity : ComponentActivity() {
 
     // Compose-observed flag for the setup screen; kept on the activity so the rail can open it.
     private var showSetup by mutableStateOf(false)
+    private var showMap by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
@@ -213,9 +220,9 @@ class MainActivity : ComponentActivity() {
         packageManager.getLaunchIntentForPackage(MAPS)?.let(::open)
     }
 
-    /** Starts Maps navigation to the place saved as "Home" in Google Maps. */
+    /** Routes to the Home saved in the map screen; without one, opens the map to set it. */
     private fun goHome() {
-        open(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=Home&mode=l")).setPackage(MAPS))
+        if (DashRepository.state.value.home != null) DashRepository.nav?.goHome() else showMap = true
     }
 
     /** The dash is the home screen, so offer the system's launcher picker for other apps. */

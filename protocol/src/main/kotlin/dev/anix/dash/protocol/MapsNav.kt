@@ -7,6 +7,7 @@ data class NavInfo(
     val arrival: String?,      // "17:42" or "5:42 PM"
     val remainingTime: String?, // "18 min"
     val remainingDistance: String?, // "12 km"
+    val maneuver: Maneuver? = null, // set by the in-app router; Maps sends a picture instead
 )
 
 /**

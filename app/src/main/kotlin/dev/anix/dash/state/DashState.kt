@@ -1,6 +1,8 @@
 package dev.anix.dash.state
 
+import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.protocol.NavInfo
+import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.PlaybackState
 import dev.anix.dash.protocol.RemoteCommand
 
@@ -45,6 +47,20 @@ data class MediaInfo(
 /** A device already paired with the Redmi, as listed in Android's Bluetooth settings. */
 data class BondedDevice(val name: String, val address: String, val isLinked: Boolean, val isSaved: Boolean)
 
+data class SearchState(
+    val query: String = "",
+    val loading: Boolean = false,
+    val results: List<Place> = emptyList(),
+    val error: String? = null,
+)
+
+/** The in-app route, when one is running. Google Maps' banner is ignored while it is. */
+data class RouteState(
+    val destination: Place,
+    val points: List<LatLon>,
+    val rerouting: Boolean = false,
+)
+
 data class DashState(
     val link: LinkStatus = LinkStatus.WAITING_FOR_IPHONE,
     val iphoneName: String? = null,
@@ -52,6 +68,12 @@ data class DashState(
     val bonded: List<BondedDevice> = emptyList(),
     val speedKmh: Int? = null,
     val headingDeg: Float? = null,
+    val position: LatLon? = null,
+    val route: RouteState? = null,
+    val routing: Boolean = false,       // asking the router for a route
+    val routeError: String? = null,
+    val home: Place? = null,
+    val search: SearchState = SearchState(),
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,

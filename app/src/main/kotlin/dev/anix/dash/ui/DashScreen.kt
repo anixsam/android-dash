@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
 import dev.anix.dash.protocol.RemoteCommand
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
@@ -73,6 +75,7 @@ import dev.anix.dash.ui.components.RoundButton
 import dev.anix.dash.ui.components.Tile
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.components.numberText
+import dev.anix.dash.ui.map.DashMap
 import dev.anix.dash.ui.theme.DashColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -81,6 +84,7 @@ import java.util.Locale
 
 /** What the rail and tiles open. Supplied by MainActivity, which owns the intents. */
 class DashNav(
+    val openMap: () -> Unit,
     val openMaps: () -> Unit,
     val goHome: () -> Unit,
     val openSetup: () -> Unit,
@@ -100,7 +104,7 @@ private fun DashLandscape(s: DashState, nav: DashNav) {
         TopBar(s)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Rail(nav, vertical = true, modifier = Modifier.width(64.dp).fillMaxHeight())
-            MapCard(s, Modifier.weight(1f).fillMaxHeight())
+            MapCard(s, nav.openMap, Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.width(330.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MusicCard(s.media, Modifier.weight(1f).fillMaxWidth())
                 Tiles(nav, Modifier.height(84.dp).fillMaxWidth())
@@ -114,7 +118,7 @@ private fun DashLandscape(s: DashState, nav: DashNav) {
 private fun DashPortrait(s: DashState, nav: DashNav) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TopBar(s)
-        MapCard(s, Modifier.fillMaxWidth().weight(1f))
+        MapCard(s, nav.openMap, Modifier.fillMaxWidth().weight(1f))
         MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
         Tiles(nav, Modifier.fillMaxWidth().height(96.dp))
         Rail(nav, vertical = false, modifier = Modifier.fillMaxWidth().height(72.dp))
@@ -156,7 +160,7 @@ private fun Rail(nav: DashNav, vertical: Boolean, modifier: Modifier) {
     val home = Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep))
     val content: @Composable () -> Unit = {
         IconTile(Icons.Rounded.Home, "Dash", background = home) {}
-        IconTile(Icons.Rounded.Map, "Open Google Maps", tint = DashColors.AcceptGlow, onClick = nav.openMaps)
+        IconTile(Icons.Rounded.Map, "Map", tint = DashColors.AcceptGlow, onClick = nav.openMap)
         IconTile(Icons.Rounded.Settings, "Setup", onClick = nav.openSetup)
         IconTile(Icons.Rounded.Apps, "Other apps", onClick = nav.openApps)
     }
@@ -170,45 +174,20 @@ private fun Rail(nav: DashNav, vertical: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun MapCard(s: DashState, modifier: Modifier) {
+private fun MapCard(s: DashState, onOpen: () -> Unit, modifier: Modifier) {
     Box(modifier.clip(CardShape).background(DashColors.Map).border(1.dp, DashColors.GlassBorder, CardShape)) {
-        // Placeholder map until the offline MapLibre card lands (milestone 5): grid + heading arrow.
-        Canvas(Modifier.fillMaxSize()) {
-            val step = 56.dp.toPx()
-            var x = -step / 2
-            while (x < size.width) { drawLine(DashColors.MapRoad, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x + step, size.height), 6.dp.toPx()); x += step * 1.6f }
-            var y = step / 3
-            while (y < size.height) { drawLine(DashColors.MapRoad, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y + step / 3), 6.dp.toPx()); y += step * 1.4f }
-        }
-        Box(Modifier.align(Alignment.Center).padding(bottom = 40.dp).size(40.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2E7BFF)).border(3.dp, Color.White, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(18.dp).rotate(s.headingDeg ?: 0f)) {
-                val p = Path().apply { moveTo(size.width / 2, 0f); lineTo(size.width, size.height); lineTo(size.width / 2, size.height * 0.75f); lineTo(0f, size.height); close() }
-                drawPath(p, Color.White)
-            }
-        }
+        DashMap(
+            position = s.position, headingDeg = s.headingDeg, route = s.route?.points,
+            follow = true, interactive = false, modifier = Modifier.fillMaxSize(),
+        )
+        // The card itself is a button into the full map screen.
+        Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open map", onClick = onOpen))
 
         val n = s.nav
         if (n != null) {
-            Row(
-                Modifier.padding(10.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.NavGreen)
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                    .padding(start = 12.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val icon = s.navIcon
-                if (icon != null) {
-                    Image(icon.asImageBitmap(), contentDescription = null, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(44.dp))
-                } else {
-                    Icon(Icons.Rounded.TurnRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
-                }
-                Column(Modifier.widthIn(max = 220.dp)) {
-                    if (n.distance != null) Text(n.distance!!, style = dashText(30.sp, FontWeight.Bold))
-                    Text(n.instruction, style = dashText(18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            TurnBanner(n, s.navIcon, Modifier.padding(10.dp))
         } else {
-            Pill(Modifier.padding(10.dp)) { Text("Start a route in Google Maps", style = dashText(15.sp)) }
+            Pill(Modifier.padding(10.dp)) { Text("Tap the map to plan a route", style = dashText(15.sp)) }
         }
 
         Row(
@@ -229,7 +208,6 @@ private fun MapCard(s: DashState, modifier: Modifier) {
         }
     }
 }
-
 
 @Composable
 private fun TwoLine(top: String, bottom: String) {

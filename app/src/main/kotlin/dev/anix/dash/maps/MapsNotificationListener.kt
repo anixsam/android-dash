@@ -22,7 +22,7 @@ class MapsNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (isMapsNav(sbn)) DashRepository.update { it.copy(nav = null, navIcon = null) }
+        if (isMapsNav(sbn)) DashRepository.update { if (it.route != null) it else it.copy(nav = null, navIcon = null) }
     }
 
     private fun isMapsNav(sbn: StatusBarNotification) =
@@ -39,7 +39,8 @@ class MapsNotificationListener : NotificationListenerService() {
         val icon = runCatching {
             sbn.notification.getLargeIcon()?.loadDrawable(this)?.toBitmap(96, 96)
         }.getOrNull()
-        DashRepository.update { it.copy(nav = nav, navIcon = icon) }
+        // The in-app route wins over Google Maps while it runs.
+        DashRepository.update { if (it.route != null) it else it.copy(nav = nav, navIcon = icon) }
     }
 
     private companion object { const val MAPS_PACKAGE = "com.google.android.apps.maps" }

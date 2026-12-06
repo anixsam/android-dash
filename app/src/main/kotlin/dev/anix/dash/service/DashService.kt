@@ -19,6 +19,7 @@ import dev.anix.dash.MainActivity
 import dev.anix.dash.R
 import dev.anix.dash.ble.IphoneLink
 import dev.anix.dash.location.SpeedTracker
+import dev.anix.dash.nav.NavEngine
 import dev.anix.dash.state.DashRepository
 
 /**
@@ -30,6 +31,7 @@ class DashService : LifecycleService() {
     private lateinit var thread: HandlerThread
     private lateinit var link: IphoneLink
     private lateinit var speed: SpeedTracker
+    private lateinit var nav: NavEngine
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +40,7 @@ class DashService : LifecycleService() {
         val handler = Handler(thread.looper)
         link = IphoneLink(this, handler)
         speed = SpeedTracker(this, thread.looper)
+        nav = NavEngine(this).also { it.start() }
         handler.post { link.start(); speed.start() }
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -52,6 +55,7 @@ class DashService : LifecycleService() {
 
     override fun onDestroy() {
         unregisterReceiver(batteryReceiver)
+        nav.stop()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
     }

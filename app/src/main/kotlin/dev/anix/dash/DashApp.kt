@@ -1,5 +1,11 @@
 package dev.anix.dash
 
 import android.app.Application
+import org.maplibre.android.MapLibre
 
-class DashApp : Application()
+class DashApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        MapLibre.getInstance(this) // must run before any MapView is created
+    }
+}

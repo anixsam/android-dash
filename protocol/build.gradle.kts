@@ -14,6 +14,9 @@ kotlin {
 }
 
 dependencies {
+    // Android ships org.json; the JVM tests need the real library.
+    compileOnly(libs.json)
+    testImplementation(libs.json)
     testImplementation(libs.junit)
     testImplementation(kotlin("test-junit"))
 }

@@ -13,11 +13,11 @@ implementation plan".
 
 | Milestone | State |
 | --- | --- |
-| 1. Bluetooth link: advertise, pair, subscribe to ANCS and AMS | Written, needs a real-phone test |
+| 1. Bluetooth link: advertise, pair, subscribe to ANCS and AMS | Works on a real iPhone |
 | 2. Calls: Accept / Decline / Hide | Written, needs a real-phone test |
 | 3. Music: now playing, play/pause, skip, volume | Written, needs a real-phone test |
 | 4. Glass UI: dash, call screen, toast, setup, landscape + portrait | Written |
-| 5. Navigation: Maps turn banner and GPS speed | Banner + speed written; offline map card still a placeholder |
+| 5. Navigation: in-app map, search, routing, turn-by-turn, GPS speed | Written, needs a ride test |
 | 6. Hardening: boot, home screen, MIUI, heat | Partly: home-screen mode, setup checks, heat dimming |
 
 Online album art lookup is planned for v2; v1 shows a gradient tile.
@@ -54,31 +54,52 @@ Bluetooth settings buttons. A new iPhone can't be found from the Redmi:
 iPhones don't advertise themselves, so the first pairing always starts from the
 iPhone's Settings › Bluetooth.
 
+## Map and routing
+
+Tap the map card on the dash, or the Map tile in the rail, to open the map.
+
+- Type a place and pick a result. **Go** starts turn-by-turn; **Set Home** saves it
+  for the Home tile. Long-press the map to drop a pin and route there.
+- While routing, the dash's map card follows you and the green banner shows the
+  next turn and its distance. Leaving the route by more than about 60 m reroutes.
+- **Stop** ends the route; it also ends itself 30 s after you arrive.
+- **Open Google Maps** is still there if you prefer it; its turns still show in
+  the banner through notification access.
+
+The map needs internet on the Redmi (SIM data or the iPhone's hotspot). It uses
+free OpenStreetMap services: CARTO dark tiles, Photon for search, and the public
+OSRM server for routes. These are fair-use demo servers, fine for one rider;
+offline maps are a later step.
+
 ## Layout
 
 ```
-protocol/   Pure Kotlin: ANCS/AMS byte formats, reply reassembly, Maps text parser.
+protocol/   Pure Kotlin: ANCS/AMS byte formats, reply reassembly, Maps text parser,
+            OSRM/Photon parsing and route guidance.
             Unit tested on the JVM: ./gradlew :protocol:test
 app/        Android app
   ble/        IphoneLink (advertise, GATT server, GATT client, ANCS + AMS), GattQueue
   service/    DashService: foreground service that owns Bluetooth, GPS and battery
   location/   SpeedTracker: GPS speed at 1 Hz, smoothed
+  nav/        NavEngine: search, routing, guidance and rerouting
   maps/       MapsNotificationListener: reads Google Maps' navigation notification
   state/      DashState + DashRepository: one StateFlow the UI draws
-  ui/         Compose screens: DashScreen, CallOverlay, NotificationToast, SetupScreen
+  ui/         Compose screens: DashScreen, MapScreen, CallOverlay, NotificationToast, SetupScreen
+  ui/map/     DashMap: MapLibre map view with the route line and your position
 ```
 
 ## What was checked
 
-- `protocol` builds and its 22 unit tests pass.
+- `protocol` builds and its 30 unit tests pass.
 - The Bluetooth, GPS, Maps and state code compiles against the Android 15
   framework classes.
-- The Compose screens compile against Compose 1.7 and Haze 1.1.1.
+- The Compose screens, including the map, compile against Compose 1.7, Haze 1.1.1
+  and MapLibre 11.6.1.
 - `MainActivity` and `DashService` have not been compiled yet (they need the
   AndroidX libraries from Google's Maven repository). Android Studio's first
   sync and build will be their first check.
-- Nothing has run on a real Redmi or iPhone yet. Milestone 1's test is the
-  first thing to do: pair, then watch the Bluetooth log for notifications.
+- The iPhone link has been confirmed on a real phone. The map and routing have
+  not run on a device yet.
 
 ## Known limits
 

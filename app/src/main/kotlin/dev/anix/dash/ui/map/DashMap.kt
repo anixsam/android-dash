@@ -1,0 +1,153 @@
+package dev.anix.dash.ui.map
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import dev.anix.dash.protocol.LatLon
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+
+/**
+ * A dark MapLibre map showing the rider and the active route.
+ *
+ * Tiles: CARTO's free "Dark Matter" style on OpenStreetMap data. It needs
+ * internet; tiles already seen are cached by MapLibre for a while.
+ */
+@Composable
+fun DashMap(
+    position: LatLon?,
+    headingDeg: Float?,
+    route: List<LatLon>?,
+    follow: Boolean,
+    interactive: Boolean,
+    modifier: Modifier = Modifier,
+    recenterKey: Int = 0,
+    onLongPress: ((LatLon) -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapView = remember { MapView(context).apply { onCreate(null) } }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    val longPress by rememberUpdatedState(onLongPress)
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
+        }
+    }
+
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { m ->
+            m.uiSettings.apply {
+                isScrollGesturesEnabled = interactive
+                isZoomGesturesEnabled = interactive
+                isRotateGesturesEnabled = interactive
+                isTiltGesturesEnabled = false
+                isCompassEnabled = interactive
+                isLogoEnabled = false
+            }
+            m.addOnMapLongClickListener { p ->
+                longPress?.invoke(LatLon(p.latitude, p.longitude)); longPress != null
+            }
+            m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
+                s.addSource(GeoJsonSource(ROUTE))
+                s.addSource(GeoJsonSource(ME))
+                s.addLayer(LineLayer("$ROUTE-casing", ROUTE).withProperties(
+                    lineColor("#0B2E73"), lineWidth(11f),
+                    lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                ))
+                s.addLayer(LineLayer(ROUTE, ROUTE).withProperties(
+                    lineColor("#2E7BFF"), lineWidth(7f),
+                    lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                ))
+                s.addLayer(CircleLayer(ME, ME).withProperties(
+                    circleRadius(9f), circleColor("#2E7BFF"),
+                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f),
+                ))
+                map = m; style = s
+            }
+        }
+    }
+
+    // Route line; fit it on screen when a new route arrives and we're not following.
+    LaunchedEffect(style, route) {
+        val s = style ?: return@LaunchedEffect
+        val src = s.getSourceAs<GeoJsonSource>(ROUTE) ?: return@LaunchedEffect
+        if (route.isNullOrEmpty()) {
+            src.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        } else {
+            src.setGeoJson(LineString.fromLngLats(route.map { Point.fromLngLat(it.lon, it.lat) }))
+            if (!follow && route.size > 1) {
+                val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.lat, it.lon) }).build()
+                map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120), 800)
+            }
+        }
+    }
+
+    // The rider's dot, and the camera when following.
+    LaunchedEffect(style, position, follow, recenterKey) {
+        val s = style ?: return@LaunchedEffect
+        val p = position ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>(ME)?.setGeoJson(Point.fromLngLat(p.lon, p.lat))
+        if (follow || map?.cameraPosition?.zoom?.let { it < 3 } == true) {
+            val camera = CameraPosition.Builder()
+                .target(LatLng(p.lat, p.lon))
+                .zoom(if (follow) 16.5 else 14.0)
+                .bearing(if (follow) (headingDeg ?: 0f).toDouble() else 0.0)
+                .tilt(if (follow) 45.0 else 0.0)
+                .build()
+            map?.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 900)
+        }
+    }
+
+    AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+private const val STYLE_URL = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+private const val ROUTE = "route"
+private const val ME = "me"

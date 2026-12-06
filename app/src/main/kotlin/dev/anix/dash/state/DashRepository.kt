@@ -1,5 +1,6 @@
 package dev.anix.dash.state
 
+import dev.anix.dash.protocol.Place
 import dev.anix.dash.protocol.RemoteCommand
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,16 @@ interface DashActions {
     fun forget()
 }
 
+/** Map and routing requests from the screen. Set by the service's NavEngine. */
+interface NavActions {
+    fun search(query: String)
+    fun clearSearch()
+    fun navigateTo(place: Place)
+    fun stopNavigation()
+    fun setHome(place: Place)
+    fun goHome()
+}
+
 /**
  * The single source of truth. The service writes, the UI only reads [state]
  * and sends taps through [actions], so the screen can be recreated at any
@@ -33,6 +44,7 @@ object DashRepository {
     val state: StateFlow<DashState> = _state.asStateFlow()
 
     @Volatile var actions: DashActions? = null
+    @Volatile var nav: NavActions? = null
 
     fun update(block: (DashState) -> DashState) = _state.update(block)
 

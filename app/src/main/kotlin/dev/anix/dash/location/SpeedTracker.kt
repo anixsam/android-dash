@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.state.DashRepository
 import kotlin.math.roundToInt
 
@@ -26,6 +27,8 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
     fun stop() = lm?.removeUpdates(this)
 
     override fun onLocationChanged(location: Location) {
+        val here = LatLon(location.latitude, location.longitude)
+        DashRepository.update { it.copy(position = here) }
         val usable = location.hasSpeed() &&
             (!location.hasSpeedAccuracy() || location.speedAccuracyMetersPerSecond < MAX_SPEED_ERROR_MS)
         if (!usable) {
