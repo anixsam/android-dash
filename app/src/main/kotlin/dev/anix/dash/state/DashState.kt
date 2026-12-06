@@ -1,0 +1,59 @@
+package dev.anix.dash.state
+
+import dev.anix.dash.protocol.NavInfo
+import dev.anix.dash.protocol.PlaybackState
+import dev.anix.dash.protocol.RemoteCommand
+
+enum class LinkStatus { BLUETOOTH_OFF, WAITING_FOR_IPHONE, CONNECTING, PAIRING, CONNECTED }
+
+data class CallInfo(
+    val uid: Long,
+    val caller: String,
+    val detail: String,      // "Mobile", or the subtitle iOS sends
+    val startedAtMs: Long,
+    val hidden: Boolean = false,
+    val canAccept: Boolean = true,
+    val canDecline: Boolean = true,
+)
+
+data class ToastInfo(
+    val uid: Long,
+    val appName: String,
+    val title: String,
+    val message: String,
+    val canClear: Boolean,
+    val clearLabel: String,
+)
+
+data class MediaInfo(
+    val player: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val durationSec: Float = 0f,
+    val elapsedSec: Float = 0f,
+    val elapsedAtMs: Long = 0L,   // when elapsedSec was reported, to run the progress bar locally
+    val rate: Float = 0f,
+    val state: PlaybackState = PlaybackState.PAUSED,
+    val volume: Float = 0f,
+    val supported: Set<RemoteCommand> = emptySet(),
+) {
+    val hasTrack get() = title.isNotEmpty()
+    val playing get() = state == PlaybackState.PLAYING
+}
+
+data class DashState(
+    val link: LinkStatus = LinkStatus.WAITING_FOR_IPHONE,
+    val iphoneName: String? = null,
+    val speedKmh: Int? = null,
+    val headingDeg: Float? = null,
+    val nav: NavInfo? = null,
+    val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
+    val call: CallInfo? = null,
+    val toasts: List<ToastInfo> = emptyList(),
+    val media: MediaInfo = MediaInfo(),
+    val usbPower: Boolean = false,
+    val batteryPct: Int = 0,
+    val batteryTempC: Float = 0f,
+    val log: List<String> = emptyList(),
+)

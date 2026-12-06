@@ -1,0 +1,53 @@
+package dev.anix.dash.state
+
+import dev.anix.dash.protocol.RemoteCommand
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** What the screen can ask the service to do. Set by [dev.anix.dash.service.DashService] while it runs. */
+interface DashActions {
+    fun acceptCall(uid: Long)
+    fun declineCall(uid: Long)
+    fun clearNotification(uid: Long)
+    fun media(command: RemoteCommand)
+}
+
+/**
+ * The single source of truth. The service writes, the UI only reads [state]
+ * and sends taps through [actions], so the screen can be recreated at any
+ * time without touching the iPhone link.
+ */
+object DashRepository {
+    private val _state = MutableStateFlow(DashState())
+    val state: StateFlow<DashState> = _state.asStateFlow()
+
+    @Volatile var actions: DashActions? = null
+
+    fun update(block: (DashState) -> DashState) = _state.update(block)
+
+    // --- calls -----------------------------------------------------------
+    fun showCall(call: CallInfo) = update { it.copy(call = call) }
+    fun hideCall() = update { s -> s.copy(call = s.call?.copy(hidden = true)) }
+    fun endCall(uid: Long) = update { s -> if (s.call?.uid == uid) s.copy(call = null) else s }
+
+    // --- toasts ----------------------------------------------------------
+    fun pushToast(t: ToastInfo) = update { s ->
+        s.copy(toasts = (s.toasts.filterNot { it.uid == t.uid } + t).takeLast(MAX_TOASTS))
+    }
+    fun dismissToast(uid: Long) = update { s -> s.copy(toasts = s.toasts.filterNot { it.uid == uid }) }
+
+    // --- debug log -------------------------------------------------------
+    private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
+    fun log(line: String) {
+        android.util.Log.d("Dash", line)
+        update { s -> s.copy(log = (s.log + "${clock.format(Date())}  $line").takeLast(MAX_LOG)) }
+    }
+
+    private const val MAX_TOASTS = 5
+    private const val MAX_LOG = 50
+}

@@ -1,0 +1,46 @@
+package dev.anix.dash.maps
+
+import android.app.Notification
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.graphics.drawable.toBitmap
+import dev.anix.dash.protocol.MapsNavParser
+import dev.anix.dash.state.DashRepository
+
+/**
+ * Reads Google Maps' ongoing navigation notification on the Redmi and turns it
+ * into the green turn banner. Needs "Notification access" for Redmi Dash.
+ */
+class MapsNotificationListener : NotificationListenerService() {
+
+    override fun onListenerConnected() {
+        activeNotifications?.filter(::isMapsNav)?.forEach(::read)
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (isMapsNav(sbn)) read(sbn)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (isMapsNav(sbn)) DashRepository.update { it.copy(nav = null, navIcon = null) }
+    }
+
+    private fun isMapsNav(sbn: StatusBarNotification) =
+        sbn.packageName == MAPS_PACKAGE && sbn.isOngoing &&
+            sbn.notification.category.let { it == null || it == Notification.CATEGORY_NAVIGATION }
+
+    private fun read(sbn: StatusBarNotification) {
+        val x = sbn.notification.extras
+        val nav = MapsNavParser.parse(
+            title = x.getCharSequence(Notification.EXTRA_TITLE),
+            text = x.getCharSequence(Notification.EXTRA_TEXT),
+            subText = x.getCharSequence(Notification.EXTRA_SUB_TEXT),
+        )
+        val icon = runCatching {
+            sbn.notification.getLargeIcon()?.loadDrawable(this)?.toBitmap(96, 96)
+        }.getOrNull()
+        DashRepository.update { it.copy(nav = nav, navIcon = icon) }
+    }
+
+    private companion object { const val MAPS_PACKAGE = "com.google.android.apps.maps" }
+}
