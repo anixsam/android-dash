@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
@@ -159,6 +160,25 @@ private fun TopBar(s: DashState, openPhones: () -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
+        s.activeCall?.let { c ->
+            // Call timer; tap to close it when the call is over (iOS doesn't tell us).
+            val secs = ((now - c.startedAtMs) / 1000).coerceAtLeast(0)
+            Row(
+                Modifier.padding(end = 12.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF34C759)).clickable(role = Role.Button) { DashRepository.clearActiveCall() }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                val time = if (secs >= 3600) "%d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60)
+                else "%d:%02d".format(secs / 60, secs % 60)
+                Text(
+                    "${c.caller.take(14)} · $time",
+                    style = dashText(16.sp, FontWeight.Bold, Color.White), maxLines = 1,
+                )
+                Text("✕", style = dashText(15.sp, FontWeight.Bold, Color.White.copy(alpha = 0.8f)))
+            }
+        }
         val linked = s.link == LinkStatus.CONNECTED
         // Tap the phone status to pick a recent phone.
         Row(

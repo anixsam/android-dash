@@ -98,7 +98,7 @@ fun CallOverlay(state: DashState, call: CallInfo, modifier: Modifier = Modifier)
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         action()
     }
-    val accept = { once { DashRepository.actions?.acceptCall(call.uid); DashRepository.hideCall() } }
+    val accept = { once { DashRepository.actions?.acceptCall(call.uid); DashRepository.answered(call); DashRepository.hideCall() } }
     val decline = { once { DashRepository.actions?.declineCall(call.uid) } }
 
     BoxWithConstraints(

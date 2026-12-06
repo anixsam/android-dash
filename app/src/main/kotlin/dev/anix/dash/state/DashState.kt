@@ -39,6 +39,8 @@ data class CallInfo(
     val canDecline: Boolean = true,
 )
 
+data class ActiveCall(val caller: String, val startedAtMs: Long)
+
 data class ToastInfo(
     val uid: Long,
     val appName: String,
@@ -179,6 +181,8 @@ data class DashState(
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,
+    /** A call answered from the dash: its timer runs until tapped away (iOS doesn't say when a call ends). */
+    val activeCall: ActiveCall? = null,
     val toasts: List<ToastInfo> = emptyList(),
     /** Recent notifications, newest first, and how many arrived since the list was last opened. */
     val inbox: List<InboxItem> = emptyList(),

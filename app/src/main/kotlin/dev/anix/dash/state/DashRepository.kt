@@ -75,8 +75,10 @@ object DashRepository {
     fun update(block: (DashState) -> DashState) = _state.update(block)
 
     // --- calls -----------------------------------------------------------
-    fun showCall(call: CallInfo) = update { it.copy(call = call) }
+    fun showCall(call: CallInfo) = update { it.copy(call = call, activeCall = null) }
     fun hideCall() = update { s -> s.copy(call = s.call?.copy(hidden = true)) }
+    fun answered(call: CallInfo) = update { it.copy(activeCall = ActiveCall(call.caller, System.currentTimeMillis())) }
+    fun clearActiveCall() = update { it.copy(activeCall = null) }
     fun endCall(uid: Long) = update { s -> if (s.call?.uid == uid) s.copy(call = null) else s }
 
     // --- toasts ----------------------------------------------------------
