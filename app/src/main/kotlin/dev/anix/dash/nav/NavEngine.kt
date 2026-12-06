@@ -151,11 +151,14 @@ class NavEngine(private val context: Context) : NavActions {
                     found = runCatching { LocationLinks.find(Http.expand(short)) }.getOrNull()
                 }
             }
+            // Copy into locals: smart casts don't work on properties from the protocol module.
+            val loc = found?.location
+            val query = found?.query
             when {
-                found?.location != null -> {
-                    val label = found.label ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
+                loc != null -> {
+                    val label = found?.label ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("http") }?.take(60)
                     val place = Place(label?.takeIf { it.isNotBlank() } ?: "Shared place",
-                        "%.5f, %.5f".format(Locale.US, found.location.lat, found.location.lon), found.location)
+                        "%.5f, %.5f".format(Locale.US, loc.lat, loc.lon), loc)
                     DashRepository.log("Shared place: ${place.name} ($mode)")
                     if (mode == ShareMode.NOW) {
                         DashRepository.update { it.copy(openMapRequest = System.currentTimeMillis()) }
@@ -169,9 +172,9 @@ class NavEngine(private val context: Context) : NavActions {
                         if (DashRepository.state.value.pending?.place == place) navigateTo(place)
                     }
                 }
-                found?.query != null -> {
+                query != null -> {
                     DashRepository.update { it.copy(openMapRequest = System.currentTimeMillis()) }
-                    search(found.query)
+                    search(query)
                 }
                 else -> fail("No place found in what was shared.")
             }
