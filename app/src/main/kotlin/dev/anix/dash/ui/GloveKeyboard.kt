@@ -58,7 +58,7 @@ fun GloveKeyboard(
     fun tap(block: () -> Unit) = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); block() }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(Color(0xF2080C14)).border(1.dp, DashColors.GlassBorder, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+            .background(DashColors.PanelDeep).border(1.dp, DashColors.GlassBorder, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -90,7 +90,7 @@ private fun RowScope.Key(label: String, height: Dp, weight: Float = 1f, small: B
 @Composable
 private fun RowScope.IconKey(icon: ImageVector, description: String, height: Dp, weight: Float, accent: Boolean = false, onClick: () -> Unit) {
     KeyBox(height, weight, accent, description, onClick) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = description, tint = if (accent) Color.White else DashColors.Text, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -101,7 +101,7 @@ private fun RowScope.KeyBox(height: Dp, weight: Float, accent: Boolean, descript
     val bg = when {
         pressed -> DashColors.Blue
         accent -> DashColors.BlueDeep
-        else -> Color.White.copy(alpha = 0.10f)
+        else -> DashColors.Ink.copy(alpha = 0.10f)
     }
     Box(
         Modifier.weight(weight).height(height).clip(RoundedCornerShape(12.dp)).background(bg)

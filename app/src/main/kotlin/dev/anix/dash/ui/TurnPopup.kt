@@ -32,8 +32,8 @@ import dev.anix.dash.ui.theme.DashColors
 @Composable
 fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modifier = Modifier) {
     Column(
-        modifier.width(300.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xF0080C14))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp)),
+        modifier.width(300.dp).clip(RoundedCornerShape(22.dp)).background(DashColors.PanelDeep)
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(22.dp)),
     ) {
         Row(
             Modifier.clip(RoundedCornerShape(22.dp)).background(DashColors.NavGreen).padding(12.dp),
@@ -41,8 +41,8 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modi
         ) {
             Icon(nav.maneuver.icon(), contentDescription = null, tint = Color.White, modifier = Modifier.size(56.dp))
             Column(Modifier.width(200.dp)) {
-                nav.distance?.let { Text(it, style = dashText(34.sp, FontWeight.Bold)) }
-                Text(nav.instruction, style = dashText(18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                nav.distance?.let { Text(it, style = dashText(34.sp, FontWeight.Bold, Color.White)) }
+                Text(nav.instruction, style = dashText(18.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(

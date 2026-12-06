@@ -96,12 +96,21 @@ class OfflineStore(private val context: Context, private val segmentDir: File, p
 
     // --- map -------------------------------------------------------------------
 
-    private suspend fun downloadMap(box: BBox): Long = withContext(Dispatchers.Main) {
+    /** Dark style first (all the tiles), then the light one, which shares the tiles and adds only its style. */
+    private suspend fun downloadMap(box: BBox): Long {
+        withContext(Dispatchers.Main) {
+            OfflineManager.getInstance(context).setOfflineMapboxTileCountLimit(500_000)
+            deleteRegions()
+        }
+        val dark = downloadRegion(box, MapConfig.STYLE_URL, "Map")
+        val light = downloadRegion(box, MapConfig.STYLE_LIGHT_URL, "Light map")
+        return maxOf(dark, light)
+    }
+
+    private suspend fun downloadRegion(box: BBox, styleUrl: String, label: String): Long = withContext(Dispatchers.Main) {
         val manager = OfflineManager.getInstance(context)
-        manager.setOfflineMapboxTileCountLimit(250_000)
-        deleteRegions()
         val definition = OfflineTilePyramidRegionDefinition(
-            MapConfig.STYLE_URL,
+            styleUrl,
             LatLngBounds.from(box.north, box.east, box.south, box.west),
             0.0, MapConfig.MAX_ZOOM, context.resources.displayMetrics.density,
         )
@@ -117,7 +126,7 @@ class OfflineStore(private val context: Context, private val segmentDir: File, p
                 override fun onStatusChanged(status: OfflineRegionStatus) {
                     val required = status.requiredResourceCount.coerceAtLeast(1)
                     progress(status.completedResourceCount.toFloat() / required,
-                        "Map: ${status.completedResourceCount} of $required pieces, ${status.completedResourceSize / 1_000_000} MB")
+                        "$label: ${status.completedResourceCount} of $required pieces, ${status.completedResourceSize / 1_000_000} MB")
                     if (status.isComplete && cont.isActive) {
                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
                         cont.resume(status.completedResourceSize)

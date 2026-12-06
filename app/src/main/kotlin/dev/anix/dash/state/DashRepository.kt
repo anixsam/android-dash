@@ -15,8 +15,6 @@ interface DashActions {
     fun acceptCall(uid: Long)
     fun declineCall(uid: Long)
     fun clearNotification(uid: Long)
-    /** Route to the location in an iPhone notification (the toast's Navigate button). */
-    fun navigateFromNotification(uid: Long)
     fun media(command: RemoteCommand)
     /** Restart advertising and try the saved iPhone again. */
     fun reconnect()
@@ -71,9 +69,28 @@ object DashRepository {
     fun endCall(uid: Long) = update { s -> if (s.call?.uid == uid) s.copy(call = null) else s }
 
     // --- toasts ----------------------------------------------------------
+    private val inboxIds = java.util.concurrent.atomic.AtomicLong()
+
     fun pushToast(t: ToastInfo) = update { s ->
-        s.copy(toasts = (s.toasts.filterNot { it.uid == t.uid } + t).takeLast(MAX_TOASTS))
+        val item = InboxItem(inboxIds.incrementAndGet(), t, System.currentTimeMillis())
+        s.copy(
+            toasts = (s.toasts.filterNot { it.uid == t.uid } + t).takeLast(MAX_TOASTS),
+            inbox = (listOf(item) + s.inbox.filterNot { !it.stale && it.toast.uid == t.uid }).take(MAX_INBOX),
+            unread = s.unread + 1,
+        )
     }
+
+    /** The iPhone removed it (read or cleared there): drop the bubble and the list entry. */
+    fun removedOnIphone(uid: Long) = update { s ->
+        s.copy(toasts = s.toasts.filterNot { it.uid == uid }, inbox = s.inbox.filterNot { !it.stale && it.toast.uid == uid })
+    }
+
+    fun removeFromInbox(id: Long) = update { s -> s.copy(inbox = s.inbox.filterNot { it.id == id }) }
+    fun clearInbox() = update { it.copy(inbox = emptyList(), unread = 0) }
+    fun markInboxRead() = update { it.copy(unread = 0) }
+
+    /** After a reconnect iOS hands out new ids, so old entries can't be cleared on the iPhone any more. */
+    fun inboxLinkLost() = update { s -> s.copy(inbox = s.inbox.map { it.copy(stale = true) }) }
     fun dismissToast(uid: Long) = update { s -> s.copy(toasts = s.toasts.filterNot { it.uid == uid }) }
 
     // --- debug log -------------------------------------------------------
@@ -84,5 +101,6 @@ object DashRepository {
     }
 
     private const val MAX_TOASTS = 5
+    private const val MAX_INBOX = 50
     private const val MAX_LOG = 50
 }

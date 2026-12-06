@@ -15,6 +15,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.anix.dash.offline.MapConfig
+import dev.anix.dash.ui.theme.DashColors
 import dev.anix.dash.protocol.LatLon
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -98,7 +99,17 @@ fun DashMap(
             m.addOnMapLongClickListener { p ->
                 longPress?.invoke(LatLon(p.latitude, p.longitude)); longPress != null
             }
-            m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
+            map = m
+        }
+    }
+
+    // Dark or light map to match the theme; layers are re-added on each style load.
+    val styleUrl = if (DashColors.light) MapConfig.STYLE_LIGHT_URL else MapConfig.STYLE_URL
+    LaunchedEffect(map, styleUrl) {
+        val m = map ?: return@LaunchedEffect
+        style = null
+        run {
+            m.setStyle(Style.Builder().fromUri(styleUrl)) { s ->
                 s.addSource(GeoJsonSource(ROUTE))
                 s.addSource(GeoJsonSource(ME))
                 s.addSource(GeoJsonSource(PIN))
@@ -118,7 +129,7 @@ fun DashMap(
                     circleRadius(11f), circleColor("#FFB020"),
                     circleStrokeColor("#1A1200"), circleStrokeWidth(3f),
                 ))
-                map = m; style = s
+                style = s
             }
         }
     }
@@ -174,7 +185,6 @@ fun DashMap(
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
-private val STYLE_URL = MapConfig.STYLE_URL
 private const val ROUTE = "route"
 private const val ME = "me"
 private const val PIN = "pin"

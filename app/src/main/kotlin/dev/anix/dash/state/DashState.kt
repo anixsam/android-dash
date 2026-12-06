@@ -25,9 +25,11 @@ data class ToastInfo(
     val message: String,
     val canClear: Boolean,
     val clearLabel: String,
-    /** The text holds a map link or coordinates: the toast offers Navigate. */
-    val hasLocation: Boolean = false,
-)
+    /** The notification's full text when it holds a map link or coordinates (offers Go). */
+    val shareText: String? = null,
+) {
+    val hasLocation get() = shareText != null
+}
 
 data class MediaInfo(
     val player: String = "",
@@ -62,6 +64,15 @@ data class RouteState(
     val points: List<LatLon>,
     val rerouting: Boolean = false,
 )
+
+/**
+ * A notification kept in the notifications list. [stale] means the iPhone link dropped
+ * since it arrived, so its id no longer reaches the iPhone (Clear is hidden).
+ */
+data class InboxItem(val id: Long, val toast: ToastInfo, val atMs: Long, val stale: Boolean = false)
+
+/** "17:40" or "5:40 PM", following the clock setting. */
+fun clockPattern(h24: Boolean) = if (h24) "HH:mm" else "h:mm a"
 
 /** The downloaded offline area, if any. */
 data class OfflineArea(
@@ -117,10 +128,15 @@ data class DashState(
     val openMapRequest: Long = 0L,
     /** The dash's own screen is showing; when it isn't, the turn popup floats over other apps. */
     val appVisible: Boolean = false,
+    val lightTheme: Boolean = false,
+    val clock24: Boolean = true,
     val nav: NavInfo? = null,
     val navIcon: android.graphics.Bitmap? = null, // Maps' manoeuvre arrow
     val call: CallInfo? = null,
     val toasts: List<ToastInfo> = emptyList(),
+    /** Recent notifications, newest first, and how many arrived since the list was last opened. */
+    val inbox: List<InboxItem> = emptyList(),
+    val unread: Int = 0,
     val media: MediaInfo = MediaInfo(),
     val usbPower: Boolean = false,
     val batteryPct: Int = 0,

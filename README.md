@@ -100,6 +100,18 @@ iPhone notifications float as bubbles in the top-right corner, newest on top. Sw
 one sideways or up to dismiss it; tap it to expand it (its timer stops) and show
 Clear / Dismiss.
 
+### Notification list
+
+The bell on the rail (with an unread count) opens every notification since the dash
+started, up to 50: Go for locations, Clear (also clears it on the iPhone), swipe to
+remove, Clear all. If none arrive, check Settings › Bluetooth › Ride Dash (i) ›
+Share System Notifications on the iPhone; the log on the setup screen lists each one.
+
+### Settings
+
+The Settings button on the rail: Dark or Light theme (the map switches to a light
+style too, and offline areas cover both) and a 12- or 24-hour clock.
+
 ### Big map
 
 The corner button on the dash's map switches to a big map: the music card and tiles

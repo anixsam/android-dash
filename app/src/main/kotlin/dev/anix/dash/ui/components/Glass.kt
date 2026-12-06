@@ -99,14 +99,14 @@ fun GlassCard(
 @Composable
 fun Pill(
     modifier: Modifier = Modifier,
-    background: Color = Color(0xB3080C14),
+    background: Color = DashColors.PanelDeep,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier
             .clip(RoundedCornerShape(50))
             .background(background)
-            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(50))
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.15f), RoundedCornerShape(50))
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -137,7 +137,7 @@ fun IconTile(
     description: String,
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
-    background: Brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.08f))),
+    background: Brush = Brush.linearGradient(listOf(DashColors.Ink.copy(alpha = 0.08f), DashColors.Ink.copy(alpha = 0.08f))),
     tint: Color = DashColors.Text,
     onClick: () -> Unit,
 ) {
@@ -166,13 +166,13 @@ fun RoundButton(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (filled) Color.White else Color.Transparent)
+            .background(if (filled) (if (DashColors.light) DashColors.Blue else Color.White) else Color.Transparent)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon, contentDescription = description,
-            tint = if (filled) Color(0xFF0B1020) else Color.White,
+            tint = if (filled) Color(0xFF0B1020) else DashColors.Text,
             modifier = Modifier.size(size * 0.5f),
         )
     }
@@ -180,8 +180,8 @@ fun RoundButton(
 
 /** A thin progress line, 0f..1f. */
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = Color.White) {
-    Box(modifier.height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = DashColors.Text) {
+    Box(modifier.height(4.dp).clip(RoundedCornerShape(2.dp)).background(DashColors.Ink.copy(alpha = 0.2f))) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(color))
     }
 }

@@ -109,7 +109,7 @@ fun CallOverlay(state: DashState, call: CallInfo, modifier: Modifier = Modifier)
                 }
             }
             Spacer(Modifier.weight(1f))
-            Pill(background = Color.White.copy(alpha = 0.08f)) {
+            Pill(background = DashColors.Ink.copy(alpha = 0.08f)) {
                 Text(state.speedKmh?.toString() ?: "–", style = numberText(30.sp, DashColors.Accent))
                 Text("km/h", style = dashText(15.sp, color = DashColors.TextQuiet))
             }
@@ -183,9 +183,9 @@ private fun CallerText(call: CallInfo, modifier: Modifier, center: Boolean) {
             textAlign = if (center) TextAlign.Center else TextAlign.Start,
         )
         Text("${call.detail} · from your iPhone", style = dashText(19.sp, FontWeight.Medium, DashColors.TextQuiet))
-        Pill(Modifier.padding(top = 6.dp), background = Color.White.copy(alpha = 0.08f)) {
+        Pill(Modifier.padding(top = 6.dp), background = DashColors.Ink.copy(alpha = 0.08f)) {
             Icon(Icons.Rounded.Headset, contentDescription = null, tint = Color(0xFF8CC4FF), modifier = Modifier.size(20.dp))
-            Text("Answers in your helmet", style = dashText(15.sp, color = Color(0xFFDDE3EC)))
+            Text("Answers in your helmet", style = dashText(15.sp, color = DashColors.TextQuiet))
         }
     }
 }
@@ -232,12 +232,12 @@ private fun BigRoundButton(
 @Composable
 private fun HideButton(modifier: Modifier = Modifier) {
     Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+        modifier.height(56.dp).clip(RoundedCornerShape(28.dp)).background(DashColors.Ink.copy(alpha = 0.06f))
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
             .clickable(role = Role.Button) { DashRepository.hideCall() }.padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = Color(0xFFDDE3EC))
-        Text("Hide, keep ringing", style = dashText(16.sp, color = Color(0xFFDDE3EC)))
+        Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = DashColors.TextQuiet)
+        Text("Hide, keep ringing", style = dashText(16.sp, color = DashColors.TextQuiet))
     }
 }

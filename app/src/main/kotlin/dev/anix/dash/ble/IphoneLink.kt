@@ -81,8 +81,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     private var inFlight: AncsRequest? = null
     private val events = HashMap<Long, NotificationSourceEvent>()
     private val appNames = HashMap<String, String>()
-    /** Full text of notifications that hold a location, for the toast's Navigate button. */
-    val sharedText = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
         log("ANCS reply timed out for $inFlight")
@@ -323,6 +322,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
             subscribe(gatt, ancs.getCharacteristic(Ancs.NOTIFICATION_SOURCE))
+            log("Notifications: subscribed. New iPhone notifications will show here.")
         }
         if (ams == null) {
             log("No AMS on the iPhone: music controls are off")
@@ -374,6 +374,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     private fun onLinkLost() {
         closeClient()
         DashRepository.update { it.copy(call = null, toasts = emptyList()) } // UIDs don't survive a reconnect
+        DashRepository.inboxLinkLost()
         setLink(LinkStatus.WAITING_FOR_IPHONE)
         if (adapter?.isEnabled == true) {
             startAdvertising()
@@ -484,8 +485,10 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         when (e.event) {
             AncsEvent.ADDED -> {
                 // Don't replay the whole lock screen on every reconnect; a ringing call still counts.
+                // Silent ones are kept: with a Focus mode on (Driving, Do Not Disturb) iOS marks
+                // every notification silent, and those are exactly the rides we're built for.
                 if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) return
-                if (e.silent && e.category != AncsCategory.INCOMING_CALL) return
+                if (notifCount++ < 20) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
                 events[e.uid] = e
                 ancsRequests.addLast(AncsRequest.Details(e))
                 pumpAncs()
@@ -493,10 +496,9 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
             AncsEvent.MODIFIED -> Unit
             AncsEvent.REMOVED -> {
                 events.remove(e.uid)
-                sharedText.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
                 DashRepository.endCall(e.uid)
-                DashRepository.dismissToast(e.uid)
+                DashRepository.removedOnIphone(e.uid)
             }
         }
     }
@@ -591,10 +593,9 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
                 message = message,
                 canClear = e.hasNegativeAction,
                 clearLabel = n.attrs[NotificationAttr.NEGATIVE_ACTION_LABEL].orEmpty().ifBlank { "Clear" },
-                hasLocation = hasLocation,
+                shareText = text.takeIf { hasLocation },
             )
         )
-        if (hasLocation) sharedText[n.uid] = text
     }
 
     private fun onEntityUpdate(u: EntityUpdate) {
@@ -645,14 +646,8 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
     override fun clearNotification(uid: Long) {
         handler.post {
             write(client, controlPoint, AncsCommands.performAction(uid, Ancs.ACTION_NEGATIVE), "clear $uid")
-            DashRepository.dismissToast(uid)
+            DashRepository.removedOnIphone(uid)
         }
-    }
-
-    override fun navigateFromNotification(uid: Long) {
-        val text = sharedText.remove(uid) ?: return
-        DashRepository.dismissToast(uid)
-        DashRepository.nav?.openShared(text, ShareMode.NOW)
     }
 
     override fun media(command: RemoteCommand) {

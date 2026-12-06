@@ -43,7 +43,7 @@ fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier 
     val nav = DashRepository.nav
     var radius by remember { mutableIntStateOf(offline.area?.radiusKm ?: 80) }
     Column(
-        modifier.width(400.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xF00A0F1A))
+        modifier.width(400.dp).clip(RoundedCornerShape(22.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(22.dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -77,7 +77,7 @@ fun OfflinePanel(offline: OfflineState, onClose: () -> Unit, modifier: Modifier 
                     val on = km == radius
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (on) DashColors.BlueDeep else Color.White.copy(alpha = 0.08f))
+                            .background(if (on) DashColors.BlueDeep else DashColors.Ink.copy(alpha = 0.08f))
                             .clickable(role = Role.RadioButton) { radius = km }.padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -104,7 +104,7 @@ private fun PanelButton(label: String, outlined: Boolean = false, modifier: Modi
     Box(
         modifier.height(50.dp).clip(RoundedCornerShape(14.dp))
             .background(if (outlined) Color.Transparent else DashColors.Blue)
-            .border(1.dp, if (outlined) Color.White.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(14.dp))
+            .border(1.dp, if (outlined) DashColors.Ink.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = dashText(16.sp, FontWeight.Bold)) }

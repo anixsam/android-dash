@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.anix.dash.settings.AppSettings
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
 import dev.anix.dash.state.LinkStatus
@@ -49,9 +51,11 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Set up Ride Dash", style = dashText(28.sp, FontWeight.Bold), modifier = Modifier.weight(1f))
+                Text("Settings", style = dashText(28.sp, FontWeight.Bold), modifier = Modifier.weight(1f))
                 if (onClose != null) Button("Back to dash", onClose)
             }
+            DisplayCard(state)
+            Text("Setup", style = dashText(20.sp, FontWeight.Bold), modifier = Modifier.padding(top = 6.dp))
             steps.forEach { StepRow(it) }
             DevicesCard(state, onBluetoothSettings)
         }
@@ -65,6 +69,34 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: (
                     }
                 }
             }
+        }
+    }
+}
+
+/** Theme and clock format. */
+@Composable
+private fun DisplayCard(state: DashState) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Display", style = dashText(20.sp, FontWeight.Bold))
+            Choice("Theme", listOf("Dark", "Light"), if (state.lightTheme) 1 else 0) { AppSettings.setLight(it == 1) }
+            Choice("Clock", listOf("12-hour", "24-hour"), if (state.clock24) 1 else 0) { AppSettings.setClock24(it == 1) }
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = dashText(17.sp), modifier = Modifier.width(90.dp))
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (on) DashColors.BlueDeep else DashColors.Ink.copy(alpha = 0.08f))
+                    .clickable(role = Role.RadioButton) { onPick(i) },
+                contentAlignment = Alignment.Center,
+            ) { Text(o, style = dashText(17.sp, FontWeight.Bold, if (on) Color.White else DashColors.Text)) }
         }
     }
 }
@@ -147,8 +179,8 @@ private fun StepRow(step: SetupStep) {
 @Composable
 private fun Button(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.Ink.copy(alpha = 0.10f))
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = dashText(16.sp, FontWeight.Bold)) }

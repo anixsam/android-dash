@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
@@ -69,6 +71,7 @@ import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
 import dev.anix.dash.state.LinkStatus
 import dev.anix.dash.state.MediaInfo
+import dev.anix.dash.state.clockPattern
 import dev.anix.dash.ui.components.ArtTile
 import dev.anix.dash.ui.components.CardShape
 import dev.anix.dash.ui.components.GlassCard
@@ -89,6 +92,7 @@ import java.util.Locale
 /** What the rail and tiles open. Supplied by MainActivity, which owns the intents. */
 class DashNav(
     val openMap: () -> Unit,
+    val openNotifications: () -> Unit,
     val openMaps: () -> Unit,
     val goHome: () -> Unit,
     val openSetup: () -> Unit,
@@ -113,7 +117,7 @@ private fun DashLandscape(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig
     Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TopBar(s)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Rail(nav, vertical = true, modifier = Modifier.width(64.dp).fillMaxHeight())
+            Rail(nav, s.unread, vertical = true, modifier = Modifier.width(64.dp).fillMaxHeight())
             MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.weight(1f).fillMaxHeight())
             if (!bigMap) {
                 Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,7 +138,7 @@ private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig:
             MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
             Tiles(nav, Modifier.fillMaxWidth().height(96.dp))
         }
-        Rail(nav, vertical = false, modifier = Modifier.fillMaxWidth().height(72.dp))
+        Rail(nav, s.unread, vertical = false, modifier = Modifier.fillMaxWidth().height(72.dp))
     }
 }
 
@@ -142,10 +146,16 @@ private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig:
 private fun TopBar(s: DashState) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
-    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), style = dashText(28.sp, FontWeight.Bold))
-            Text(SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(now)), style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet))
+    // Time and date on one line, so nothing is clipped on a short landscape screen.
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            val time = SimpleDateFormat(clockPattern(s.clock24), Locale.getDefault()).format(Date(now))
+            Text(time.substringBefore(' '), style = dashText(30.sp, FontWeight.Bold))
+            if (!s.clock24) Text(" " + time.substringAfter(' '), style = dashText(16.sp, FontWeight.SemiBold, DashColors.TextQuiet), modifier = Modifier.padding(bottom = 4.dp))
+            Text(
+                "   " + SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now)),
+                style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet), modifier = Modifier.padding(bottom = 3.dp),
+            )
         }
         Spacer(Modifier.weight(1f))
         val linked = s.link == LinkStatus.CONNECTED
@@ -154,7 +164,7 @@ private fun TopBar(s: DashState) {
             contentDescription = null, tint = if (linked) Color(0xFF5AA2FF) else DashColors.TextFaint, modifier = Modifier.size(20.dp),
         )
         Text(linkLabel(s), style = dashText(17.sp), modifier = Modifier.padding(start = 6.dp))
-        Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+        Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(22.dp).background(DashColors.Ink.copy(alpha = 0.25f)))
         Text(if (s.usbPower) "USB · ${s.batteryPct}%" else "${s.batteryPct}%", style = dashText(17.sp))
     }
 }
@@ -168,11 +178,20 @@ private fun linkLabel(s: DashState) = when (s.link) {
 }
 
 @Composable
-private fun Rail(nav: DashNav, vertical: Boolean, modifier: Modifier) {
+private fun Rail(nav: DashNav, unread: Int, vertical: Boolean, modifier: Modifier) {
     val home = Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep))
     val content: @Composable () -> Unit = {
         IconTile(Icons.Rounded.Home, "Dash", background = home) {}
         IconTile(Icons.Rounded.Map, "Map", tint = DashColors.AcceptGlow, onClick = nav.openMap)
+        Box {
+            IconTile(Icons.Rounded.Notifications, "Notifications", onClick = nav.openNotifications)
+            if (unread > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(24.dp).clip(RoundedCornerShape(12.dp)).background(DashColors.Decline),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (unread > 9) "9+" else "$unread", style = dashText(13.sp, FontWeight.Bold)) }
+            }
+        }
         IconTile(Icons.Rounded.Settings, "Setup", onClick = nav.openSetup)
         IconTile(Icons.Rounded.Apps, "Other apps", onClick = nav.openApps)
     }
@@ -211,7 +230,7 @@ private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig
 
         Row(
             Modifier.align(Alignment.BottomStart).padding(8.dp).height(56.dp)
-                .clip(RoundedCornerShape(16.dp)).background(Color(0xD9080C14))
+                .clip(RoundedCornerShape(16.dp)).background(DashColors.PanelDeep)
                 .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -234,7 +253,7 @@ private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig
 private fun MiniPlayer(m: MediaInfo, modifier: Modifier) {
     val send: (RemoteCommand) -> Unit = { DashRepository.actions?.media(it) }
     Row(
-        modifier.height(56.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xD9080C14))
+        modifier.height(56.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

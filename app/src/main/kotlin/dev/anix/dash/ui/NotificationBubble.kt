@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.anix.dash.state.DashRepository
+import dev.anix.dash.state.ShareMode
 import dev.anix.dash.state.ToastInfo
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.theme.DashColors
@@ -56,6 +57,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 const val BUBBLE_MS = 8_000L
+
+/** Start the route to the location in a notification. */
+fun goTo(t: ToastInfo) {
+    val text = t.shareText ?: return
+    DashRepository.dismissToast(t.uid)
+    DashRepository.nav?.openShared(text, ShareMode.NOW)
+}
 
 /**
  * iPhone notifications as floating bubbles in the top-right corner, newest on top, at
@@ -116,8 +124,8 @@ private fun Bubble(t: ToastInfo) {
             }
             .shadow(18.dp, RoundedCornerShape(30.dp))
             .clip(RoundedCornerShape(30.dp))
-            .background(Brush.linearGradient(listOf(Color(0xF21A2233), Color(0xF20E1320))))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(30.dp))
+            .background(Brush.linearGradient(listOf(DashColors.PanelHi, DashColors.PanelLo)))
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.16f), RoundedCornerShape(30.dp))
             .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
             .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +136,7 @@ private fun Bubble(t: ToastInfo) {
             Text("${t.appName} · ${t.title}", style = dashText(19.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (t.message.isNotEmpty()) {
                 Text(
-                    t.message, style = dashText(17.sp, FontWeight.Medium, Color(0xFFD5DBE3)),
+                    t.message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet),
                     maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -143,7 +151,7 @@ private fun Bubble(t: ToastInfo) {
             Row(
                 Modifier.height(56.dp).clip(RoundedCornerShape(28.dp))
                     .background(Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep)))
-                    .clickable(role = Role.Button) { DashRepository.actions?.navigateFromNotification(t.uid) }
+                    .clickable(role = Role.Button) { goTo(t) }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -165,7 +173,7 @@ private fun AppBadge(app: String, left: Float) {
         ) { Text(app.take(1).uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
         Canvas(Modifier.fillMaxSize()) {
             val w = 3.dp.toPx()
-            drawArc(Color.White.copy(alpha = 0.15f), 0f, 360f, false, topLeft = Offset(w / 2, w / 2),
+            drawArc(DashColors.Ink.copy(alpha = 0.15f), 0f, 360f, false, topLeft = Offset(w / 2, w / 2),
                 size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w))
             drawArc(DashColors.AcceptGlow, -90f, 360f * left.coerceIn(0f, 1f), false, topLeft = Offset(w / 2, w / 2),
                 size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
@@ -176,7 +184,7 @@ private fun AppBadge(app: String, left: Float) {
 @Composable
 private fun BubbleButton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.12f))
+        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(DashColors.Ink.copy(alpha = 0.12f))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = dashText(17.sp, FontWeight.Bold), maxLines = 1) }

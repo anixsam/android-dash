@@ -171,7 +171,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
 @Composable
 private fun SearchBox(query: String, active: Boolean, onTap: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
     Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+        modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
             .border(if (active) 2.dp else 1.dp, if (active) DashColors.Blue else DashColors.GlassBorder, RoundedCornerShape(18.dp))
             .clickable(role = Role.Button, onClickLabel = "Type a place", onClick = onTap).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -195,7 +195,7 @@ private fun SearchBox(query: String, active: Boolean, onTap: () -> Unit, onClear
 private fun Results(results: List<Place>, state: DashState, maxHeight: Dp, onPicked: () -> Unit) {
     val nav = DashRepository.nav
     LazyColumn(
-        Modifier.heightIn(max = maxHeight).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+        Modifier.heightIn(max = maxHeight).clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)),
     ) {
         items(results) { place -> PlaceRow(place, state.position, onTap = { onPicked(); nav?.preview(place) }) }
@@ -209,7 +209,7 @@ private fun Shortcuts(state: DashState, onPicked: () -> Unit) {
     state.home?.let { HomeRow(it) }
     if (state.recents.isNotEmpty()) {
         LazyColumn(
-            Modifier.heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+            Modifier.heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
                 .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)),
         ) {
             items(state.recents) { place ->
@@ -246,7 +246,7 @@ private fun PendingCard(pending: PendingPlace, state: DashState, onGo: () -> Uni
         while (true) { now = System.currentTimeMillis(); delay(250) }
     }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xEE101622))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -272,7 +272,7 @@ private fun PendingCard(pending: PendingPlace, state: DashState, onGo: () -> Uni
 @Composable
 private fun HomeRow(home: Place) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xE6101622))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -289,7 +289,7 @@ private fun HomeRow(home: Place) {
 private fun RouteBar(state: DashState, onStop: () -> Unit, modifier: Modifier) {
     val n = state.nav
     Row(
-        modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6080C14))
+        modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -315,18 +315,18 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, modifier: Modifier) {
 
 @Composable
 private fun Note(text: String) {
-    Pill(background = Color(0xE6101622)) { Text(text, style = dashText(15.sp)) }
+    Pill(background = DashColors.Panel) { Text(text, style = dashText(15.sp)) }
 }
 
 @Composable
 private fun SquareButton(icon: ImageVector, description: String, highlighted: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (highlighted) DashColors.BlueDeep else Color(0xE6101622))
+            .background(if (highlighted) DashColors.BlueDeep else DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp)) }
+    ) { Icon(icon, contentDescription = description, tint = if (highlighted) Color.White else DashColors.Text, modifier = Modifier.size(26.dp)) }
 }
 
 @Composable
@@ -334,7 +334,7 @@ private fun SmallButton(label: String, outlined: Boolean = false, modifier: Modi
     Box(
         modifier.height(52.dp).clip(RoundedCornerShape(14.dp))
             .background(if (outlined) Color.Transparent else DashColors.Blue)
-            .border(1.dp, if (outlined) Color.White.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(14.dp))
+            .border(1.dp, if (outlined) DashColors.Ink.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = dashText(16.sp, FontWeight.Bold)) }

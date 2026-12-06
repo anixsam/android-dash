@@ -81,8 +81,8 @@ fun TurnBanner(
             Icon(nav.maneuver.icon(), contentDescription = null, tint = Color.White, modifier = Modifier.size(iconSize))
         }
         Column(Modifier.widthIn(max = maxWidth)) {
-            nav.distance?.let { Text(it, style = dashText(distanceSize, FontWeight.Bold)) }
-            Text(nav.instruction, style = dashText(18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            nav.distance?.let { Text(it, style = dashText(distanceSize, FontWeight.Bold, Color.White)) }
+            Text(nav.instruction, style = dashText(18.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

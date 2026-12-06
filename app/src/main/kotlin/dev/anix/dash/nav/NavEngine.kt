@@ -289,7 +289,7 @@ class NavEngine(private val context: Context) : NavActions {
     private fun onPosition(p: LatLon) {
         val g = guidance ?: return
         val s = g.update(p) ?: return
-        val arrival = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(System.currentTimeMillis() + (s.remainingS * 1000).toLong()))
+        val arrival = SimpleDateFormat(dev.anix.dash.state.clockPattern(DashRepository.state.value.clock24), Locale.getDefault()).format(Date(System.currentTimeMillis() + (s.remainingS * 1000).toLong()))
         DashRepository.update { it.copy(nav = s.toNavInfo(arrival)) }
 
         if (s.offRouteM < OFF_ROUTE_M) planner.next(s, DashRepository.state.value.speedKmh?.toFloat())?.let(voice::say)

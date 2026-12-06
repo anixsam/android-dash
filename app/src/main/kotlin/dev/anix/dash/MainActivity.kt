@@ -44,10 +44,12 @@ import dev.anix.dash.ui.DashNav
 import dev.anix.dash.ui.DashScreen
 import dev.anix.dash.ui.MapScreen
 import dev.anix.dash.ui.NotificationBubbles
+import dev.anix.dash.ui.NotificationsScreen
 import dev.anix.dash.ui.SetupScreen
 import dev.anix.dash.ui.SetupStep
 import dev.anix.dash.ui.TurnPopup
 import dev.anix.dash.ui.components.WaveBackground
+import dev.anix.dash.ui.theme.DashColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -90,13 +92,14 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var seen = DashRepository.state.value.openMapRequest
                 DashRepository.state.collect { s ->
-                    if (s.openMapRequest != seen) { seen = s.openMapRequest; showMap = true; showSetup = false }
+                    if (s.openMapRequest != seen) { seen = s.openMapRequest; showMap = true; showSetup = false; showInbox = false }
                 }
             }
         }
 
         val nav = DashNav(
             openMap = { showMap = true },
+            openNotifications = { showInbox = true },
             openMaps = ::openMaps,
             goHome = ::goHome,
             openSetup = { showSetup = true },
@@ -107,7 +110,7 @@ class MainActivity : ComponentActivity() {
             val state by DashRepository.state.collectAsStateWithLifecycle()
             val hazeState = remember { HazeState() }
             val tick = resumeTick
-            val steps = remember(tick, state.link, state.autoRoute) { setupSteps() }
+            val steps = remember(tick, state.link, state.autoRoute, state.inbox.isEmpty()) { setupSteps() }
             val needsSetup = steps.any { !it.step.done && it.required }
 
             Box(Modifier.fillMaxSize()) {
@@ -120,6 +123,9 @@ class MainActivity : ComponentActivity() {
                             onBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                             onClose = if (needsSetup) null else ({ showSetup = false }),
                         )
+                    } else if (showInbox) {
+                        BackHandler { showInbox = false }
+                        NotificationsScreen(state, onBack = { showInbox = false })
                     } else if (showMap) {
                         BackHandler { showMap = false }
                         MapScreen(state, onBack = { showMap = false }, openGoogleMaps = ::openMaps)
@@ -140,12 +146,12 @@ class MainActivity : ComponentActivity() {
                     CallOverlay(
                         state, call,
                         Modifier.fillMaxSize().hazeChild(hazeState, style = HazeStyle(
-                            backgroundColor = Color(0xFF05070C),
-                            tints = listOf(HazeTint(Color(0xC7040810))),
+                            backgroundColor = DashColors.Ground0,
+                            tints = listOf(HazeTint(DashColors.Scrim.copy(alpha = 0.78f))),
                             blurRadius = 22.dp,
                         )),
                     )
-                } else if (state.toasts.isNotEmpty()) {
+                } else if (state.toasts.isNotEmpty() && !showInbox) {
                     NotificationBubbles(state.toasts, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
             }
@@ -155,6 +161,7 @@ class MainActivity : ComponentActivity() {
     // Compose-observed flag for the setup screen; kept on the activity so the rail can open it.
     private var showSetup by mutableStateOf(false)
     private var showMap by mutableStateOf(false)
+    private var showInbox by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
@@ -215,6 +222,12 @@ class MainActivity : ComponentActivity() {
                 "Needed to talk to the iPhone and read GPS speed.",
                 hasPermissions(), if (hasPermissions()) null else "Allow",
             ) { permissionLauncher.launch(runtimePermissions) }, required = true),
+            Check(SetupStep(
+                "iPhone notifications",
+                if (state.inbox.isNotEmpty()) "Arriving. They also come through in Focus modes like Driving."
+                else "None yet. On the iPhone: Settings › Bluetooth › Ride Dash (i) › turn on Share System Notifications. Then send yourself a test message; the log on the right shows each one.",
+                state.inbox.isNotEmpty(), null,
+            ) {}, required = false),
             Check(SetupStep(
                 "Read Google Maps turns",
                 "Notification access lets the dash show the next turn.",
