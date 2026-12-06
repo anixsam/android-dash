@@ -48,6 +48,12 @@ Other Devices, confirm the code on both phones, and allow "Share System
 Notifications". The setup screen shows a live Bluetooth log; the gear icon on
 the dash's rail opens it again later.
 
+The setup screen's "iPhone connection" card lists the phones already paired
+with the Redmi, marks the one in use, and has Use this, Reconnect, Forget and
+Bluetooth settings buttons. A new iPhone can't be found from the Redmi:
+iPhones don't advertise themselves, so the first pairing always starts from the
+iPhone's Settings › Bluetooth.
+
 ## Layout
 
 ```

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.DashState
 import dev.anix.dash.state.LinkStatus
 import dev.anix.dash.ui.components.GlassCard
@@ -44,7 +45,7 @@ class SetupStep(val title: String, val detail: String, val done: Boolean, val ac
 
 /** First-run checklist plus the Bluetooth log, for setting up and for testing at the roadside. */
 @Composable
-fun SetupScreen(state: DashState, steps: List<SetupStep>, onForget: () -> Unit, onClose: (() -> Unit)?) {
+fun SetupScreen(state: DashState, steps: List<SetupStep>, onBluetoothSettings: () -> Unit, onClose: (() -> Unit)?) {
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -52,20 +53,7 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onForget: () -> Unit, 
                 if (onClose != null) Button("Back to dash", onClose)
             }
             steps.forEach { StepRow(it) }
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Pair your iPhone", style = dashText(18.sp, FontWeight.Bold))
-                    Text(
-                        "1. Keep this screen open near the iPhone.\n" +
-                            "2. On the iPhone: Settings › Bluetooth › tap this phone under Other Devices.\n" +
-                            "3. Confirm the code on both phones.\n" +
-                            "4. Allow \"Share System Notifications\" when iOS asks.",
-                        style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet),
-                    )
-                    Text("Status: ${state.link.label()}${state.iphoneName?.let { " · $it" } ?: ""}", style = dashText(15.sp))
-                    if (state.link != LinkStatus.WAITING_FOR_IPHONE) Button("Forget this iPhone", onForget)
-                }
-            }
+            DevicesCard(state, onBluetoothSettings)
         }
         GlassCard(Modifier.weight(1f).fillMaxSize()) {
             Column(Modifier.padding(16.dp)) {
@@ -77,6 +65,56 @@ fun SetupScreen(state: DashState, steps: List<SetupStep>, onForget: () -> Unit, 
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Phones already paired with the Redmi, with the one in use marked. A new iPhone
+ * can't appear here before pairing: iPhones don't advertise themselves, so the
+ * first pairing always starts from the iPhone's Settings › Bluetooth.
+ */
+@Composable
+private fun DevicesCard(state: DashState, onBluetoothSettings: () -> Unit) {
+    val actions = DashRepository.actions
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("iPhone connection", style = dashText(18.sp, FontWeight.Bold))
+            Text(
+                "Status: ${state.link.label()}${state.iphoneName?.let { " · $it" } ?: ""}" +
+                    if (state.advertising) " · visible to iPhones" else "",
+                style = dashText(15.sp),
+            )
+            if (state.bonded.isEmpty()) {
+                Text("No paired phones yet.", style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet))
+            }
+            state.bonded.forEach { d ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, style = dashText(16.sp, FontWeight.Bold))
+                        Text(
+                            when {
+                                d.isLinked -> "Connected"
+                                d.isSaved -> "Saved, not connected"
+                                else -> "Paired"
+                            },
+                            style = dashText(14.sp, FontWeight.Medium, if (d.isLinked) DashColors.AcceptGlow else DashColors.TextQuiet),
+                        )
+                    }
+                    if (!d.isLinked) Button("Use this") { actions?.useDevice(d.address) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button("Reconnect") { actions?.reconnect() }
+                Button("Forget") { actions?.forget() }
+                Button("Bluetooth settings", onBluetoothSettings)
+            }
+            Text(
+                "New iPhone: keep this screen open, then on the iPhone go to Settings › Bluetooth, " +
+                    "tap this phone under Other Devices, confirm the code on both phones and allow " +
+                    "\"Share System Notifications\". To unpair completely, use Bluetooth settings on both phones.",
+                style = dashText(14.sp, FontWeight.Medium, DashColors.TextQuiet),
+            )
         }
     }
 }

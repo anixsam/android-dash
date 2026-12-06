@@ -36,6 +36,7 @@ import dev.anix.dash.protocol.NotificationAttr
 import dev.anix.dash.protocol.NotificationSourceEvent
 import dev.anix.dash.protocol.PlaybackInfo
 import dev.anix.dash.protocol.RemoteCommand
+import dev.anix.dash.state.BondedDevice
 import dev.anix.dash.state.CallInfo
 import dev.anix.dash.state.DashActions
 import dev.anix.dash.state.DashRepository
@@ -179,15 +180,27 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         if (!advertising) return
         adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
         advertising = false
+        DashRepository.update { it.copy(advertising = false) }
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-            handler.post { advertising = true; log("Advertising as \"${adapter?.name}\"") }
+            handler.post {
+                advertising = true
+                DashRepository.update { it.copy(advertising = true) }
+                log("Advertising as \"${adapter?.name}\"")
+            }
         }
 
         override fun onStartFailure(errorCode: Int) {
-            handler.post { advertising = false; log("Advertising failed, code $errorCode") }
+            handler.post {
+                // Code 3 = already advertising, which is fine.
+                if (errorCode != ADVERTISE_FAILED_ALREADY_STARTED) {
+                    advertising = false
+                    DashRepository.update { it.copy(advertising = false) }
+                }
+                log("Advertising failed, code $errorCode")
+            }
         }
     }
 
@@ -355,7 +368,9 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
                     when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
                         BluetoothAdapter.STATE_ON -> bringUp()
                         BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
-                            tearDown(); advertising = false; setLink(LinkStatus.BLUETOOTH_OFF)
+                            tearDown(); advertising = false
+                            DashRepository.update { it.copy(advertising = false) }
+                            setLink(LinkStatus.BLUETOOTH_OFF)
                         }
                     }
                 }
@@ -364,7 +379,7 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
                     val gatt = client
                     if (device == null || gatt == null || device.address != gatt.device.address) return@post
                     when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)) {
-                        BluetoothDevice.BOND_BONDED -> { log("Paired"); setUp(gatt) }
+                        BluetoothDevice.BOND_BONDED -> { log("Paired"); refreshBonded(); setUp(gatt) }
                         BluetoothDevice.BOND_NONE -> log("Pairing was cancelled or failed")
                     }
                 }
@@ -378,15 +393,56 @@ class IphoneLink(private val context: Context, private val handler: Handler) : D
         return device.takeIf { it.bondState == BluetoothDevice.BOND_BONDED }
     }
 
-    /** Forget the iPhone, for the "pair again" button. */
-    fun forget() {
-        prefs.edit().remove(KEY_IPHONE).apply()
-        closeClient()
-        setLink(LinkStatus.WAITING_FOR_IPHONE)
+    override fun forget() {
+        handler.post {
+            log("Forgot the saved iPhone")
+            prefs.edit().remove(KEY_IPHONE).apply()
+            closeClient()
+            setLink(LinkStatus.WAITING_FOR_IPHONE)
+            refreshBonded()
+        }
     }
 
-    private fun setLink(status: LinkStatus, name: String? = null) =
+    override fun reconnect() {
+        handler.post {
+            if (adapter?.isEnabled != true) return@post log("Bluetooth is off")
+            log("Reconnecting")
+            closeClient()
+            stopAdvertising()
+            bringUp()
+        }
+    }
+
+    override fun useDevice(address: String) {
+        handler.post {
+            val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull() ?: return@post
+            log("Using ${device.name ?: address}")
+            prefs.edit().putString(KEY_IPHONE, address).apply()
+            closeClient()
+            connectClient(device, autoConnect = false)
+            refreshBonded()
+        }
+    }
+
+    /**
+     * Lists phones already paired with the Redmi. An iPhone that has never paired
+     * can't be listed: iPhones don't advertise themselves, so pairing always
+     * starts from the iPhone's Settings › Bluetooth.
+     */
+    private fun refreshBonded() {
+        val saved = prefs.getString(KEY_IPHONE, null)
+        val linked = client?.device?.address?.takeIf { DashRepository.state.value.link == LinkStatus.CONNECTED }
+        val list = runCatching { adapter?.bondedDevices.orEmpty() }.getOrDefault(emptySet())
+            .filter { it.type == BluetoothDevice.DEVICE_TYPE_LE || it.type == BluetoothDevice.DEVICE_TYPE_DUAL }
+            .map { BondedDevice(it.name ?: it.address, it.address, it.address == linked, it.address == saved) }
+            .sortedWith(compareByDescending<BondedDevice> { it.isLinked }.thenByDescending { it.isSaved }.thenBy { it.name })
+        DashRepository.update { it.copy(bonded = list) }
+    }
+
+    private fun setLink(status: LinkStatus, name: String? = null) {
         DashRepository.update { it.copy(link = status, iphoneName = name ?: it.iphoneName) }
+        refreshBonded()
+    }
 
     // ---------------------------------------------------------------------
     // Incoming data

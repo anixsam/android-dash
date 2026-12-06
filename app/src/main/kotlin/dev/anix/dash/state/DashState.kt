@@ -42,9 +42,14 @@ data class MediaInfo(
     val playing get() = state == PlaybackState.PLAYING
 }
 
+/** A device already paired with the Redmi, as listed in Android's Bluetooth settings. */
+data class BondedDevice(val name: String, val address: String, val isLinked: Boolean, val isSaved: Boolean)
+
 data class DashState(
     val link: LinkStatus = LinkStatus.WAITING_FOR_IPHONE,
     val iphoneName: String? = null,
+    val advertising: Boolean = false,
+    val bonded: List<BondedDevice> = emptyList(),
     val speedKmh: Int? = null,
     val headingDeg: Float? = null,
     val nav: NavInfo? = null,

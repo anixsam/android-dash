@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                         SetupScreen(
                             state = state,
                             steps = steps.map { it.step },
-                            onForget = { DashService.forgetIphone(this@MainActivity) },
+                            onBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                             onClose = if (needsSetup) null else ({ showSetup = false }),
                         )
                     } else {
