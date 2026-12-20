@@ -187,20 +187,26 @@ Pair the helmet headset with the dash phone as its second phone (most Sena,
 Cardo and similar units take two). The iPhone stays the main phone for calls and
 music; the dash speaks turns on the second channel.
 
-## Android Auto with Open Headunit
+## Android Auto and CarPlay with Open Headunit
 
 The **Auto** tile (next to Go Home) opens
 [Open Headunit](https://github.com/andreknieriem/open-headunit), an open-source
-(AGPL-3.0) app that turns the dash phone into an Android Auto screen. It's a
-separate app, so its code isn't bundled into Ride Dash; if it isn't installed,
-the tile opens its download page.
+(AGPL-3.0) app that turns the dash phone into an Android Auto or Apple CarPlay
+screen. It's a separate app, so its code isn't bundled into Ride Dash; if it
+isn't installed, the tile opens its download page.
 
-- It shows Android Auto from an **Android** phone only. iPhones don't speak
-  Android Auto, and Open Headunit has no CarPlay yet (it's on their roadmap).
-  With the iPhone, keep using the dash's own calls, music and map.
-- Wired: connect the Android phone to the dash phone with a USB OTG cable.
-  Wireless: install Open Headunit's "Wireless Helper" on the Android phone and
-  put both phones on the same hotspot.
+- **iPhone (CarPlay):** plug a USB CarPlay box such as the Carlinkit
+  CPC200-CCPA (or another AutoKit-compatible dongle) into the dash phone with a
+  USB-C OTG adapter, then turn on Settings › CarPlay › USB CarPlay Box in Open
+  Headunit. The box holds the Apple MFi chip, so nothing else is needed. The
+  app's native CarPlay modes skip the box but need your own MFi certificate
+  and key, which you can't get as an individual. CarPlay support is
+  experimental. Siri must be on, or the screen stays black.
+  See the [CarPlay guide](https://headunit.andrerinas.com/guides/carplay/).
+- **Android phone (Android Auto):** connect it with a USB OTG cable, or
+  wirelessly with Open Headunit's "Wireless Helper" on the same hotspot.
+- The dongle uses the dash phone's only USB-C port, so to charge from the bike
+  at the same time use an OTG hub with charging pass-through.
 - Press Home to come back to the dash.
 
 ## Layout

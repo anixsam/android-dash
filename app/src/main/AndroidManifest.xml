@@ -24,7 +24,7 @@
          and to find the phone's text-to-speech engine. -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
-        <!-- Open Headunit, the Android Auto receiver the "Auto" tile opens. -->
+        <!-- Open Headunit, the Android Auto / CarPlay receiver the "Auto" tile opens. -->
         <package android:name="com.andrerinas.headunitrevived" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />

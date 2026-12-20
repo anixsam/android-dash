@@ -318,7 +318,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Opens Open Headunit (github.com/andreknieriem/open-headunit, AGPL-3.0), which turns this
-     * phone into an Android Auto screen for an Android phone. It's a separate app, so its code
+     * phone into an Android Auto screen, or a CarPlay screen through a USB CarPlay box. It's a separate app, so its code
      * isn't bundled here. Not installed yet: open its download page instead. Press Home to
      * come back, since the dash is the home screen.
      */

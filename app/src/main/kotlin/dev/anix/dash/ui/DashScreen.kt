@@ -100,7 +100,7 @@ class DashNav(
     val openSetup: () -> Unit,
     val openApps: () -> Unit,
     val openPhones: () -> Unit = {},
-    /** Opens Open Headunit, the open-source Android Auto receiver, if it's installed. */
+    /** Opens Open Headunit, the open-source Android Auto and CarPlay receiver, if it's installed. */
     val openHeadunit: () -> Unit = {},
 )
 
