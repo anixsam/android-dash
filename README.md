@@ -187,6 +187,22 @@ Pair the helmet headset with the dash phone as its second phone (most Sena,
 Cardo and similar units take two). The iPhone stays the main phone for calls and
 music; the dash speaks turns on the second channel.
 
+## Android Auto with Open Headunit
+
+The **Auto** tile (next to Go Home) opens
+[Open Headunit](https://github.com/andreknieriem/open-headunit), an open-source
+(AGPL-3.0) app that turns the dash phone into an Android Auto screen. It's a
+separate app, so its code isn't bundled into Ride Dash; if it isn't installed,
+the tile opens its download page.
+
+- It shows Android Auto from an **Android** phone only. iPhones don't speak
+  Android Auto, and Open Headunit has no CarPlay yet (it's on their roadmap).
+  With the iPhone, keep using the dash's own calls, music and map.
+- Wired: connect the Android phone to the dash phone with a USB OTG cable.
+  Wireless: install Open Headunit's "Wireless Helper" on the Android phone and
+  put both phones on the same hotspot.
+- Press Home to come back to the dash.
+
 ## Layout
 
 ```

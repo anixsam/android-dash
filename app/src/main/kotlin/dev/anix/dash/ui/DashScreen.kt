@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
@@ -99,6 +100,8 @@ class DashNav(
     val openSetup: () -> Unit,
     val openApps: () -> Unit,
     val openPhones: () -> Unit = {},
+    /** Opens Open Headunit, the open-source Android Auto receiver, if it's installed. */
+    val openHeadunit: () -> Unit = {},
 )
 
 @Composable
@@ -349,5 +352,6 @@ private fun Tiles(nav: DashNav, modifier: Modifier) {
         Tile("Vol –", Icons.Rounded.VolumeDown, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_DOWN) }
         Tile("Vol +", Icons.Rounded.VolumeUp, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_UP) }
         Tile("Go Home", Icons.Rounded.NearMe, Modifier.weight(1f).fillMaxHeight(), onClick = nav.goHome)
+        Tile("Auto", Icons.Rounded.DirectionsCar, Modifier.weight(1f).fillMaxHeight(), onClick = nav.openHeadunit)
     }
 }

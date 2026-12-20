@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
             openSetup = { showSetup = true },
             openApps = ::openOtherLauncher,
             openPhones = { showPhones = true },
+            openHeadunit = ::openHeadunit,
         )
 
         setContent {
@@ -314,6 +316,19 @@ class MainActivity : ComponentActivity() {
         packageManager.getLaunchIntentForPackage(MAPS)?.let(::open)
     }
 
+    /**
+     * Opens Open Headunit (github.com/andreknieriem/open-headunit, AGPL-3.0), which turns this
+     * phone into an Android Auto screen for an Android phone. It's a separate app, so its code
+     * isn't bundled here. Not installed yet: open its download page instead. Press Home to
+     * come back, since the dash is the home screen.
+     */
+    private fun openHeadunit() {
+        val app = packageManager.getLaunchIntentForPackage(HEADUNIT)
+        if (app != null && open(app)) return
+        Toast.makeText(this, "Install Open Headunit first", Toast.LENGTH_LONG).show()
+        open(Intent(Intent.ACTION_VIEW, Uri.parse(HEADUNIT_RELEASES)))
+    }
+
     /** Routes to the Home saved in the map screen; without one, opens the map to set it. */
     private fun goHome() {
         if (DashRepository.state.value.home != null) DashRepository.nav?.goHome() else showMap = true
@@ -349,6 +364,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MAPS = "com.google.android.apps.maps"
+        const val HEADUNIT = "com.andrerinas.headunitrevived"
+        const val HEADUNIT_RELEASES = "https://github.com/andreknieriem/open-headunit/releases/latest"
         const val HOT_C = 45f
     }
 }
