@@ -38,6 +38,8 @@ class DashService : LifecycleService() {
     private lateinit var speed: SpeedTracker
     private lateinit var nav: NavEngine
     private lateinit var overlay: TurnOverlay
+    private lateinit var callOverlay: CallWindow
+    private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
         super.onCreate()
@@ -53,7 +55,20 @@ class DashService : LifecycleService() {
             DashRepository.state.map { ((it.route != null && it.nav != null) || it.googleTrip != null) && !it.appVisible }
                 .distinctUntilChanged().collect(overlay::update)
         }
+        // A ringing call floats over Google Maps or whatever else is in front.
+        callOverlay = CallWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { it.ringing && !it.appVisible }.distinctUntilChanged().collect(callOverlay::update)
+        }
         handler.post { link.start(); speed.start() }
+        // Riding mode and the overspeed alert.
+        rideMonitor = RideMonitor()
+        lifecycleScope.launch {
+            while (true) {
+                rideMonitor.tick()
+                kotlinx.coroutines.delay(1_000)
+            }
+        }
         // End-of-ride reminder: speed every 2 s, bike power off, the pocket phone leaving.
         lifecycleScope.launch {
             while (true) {
@@ -86,6 +101,8 @@ class DashService : LifecycleService() {
         unregisterReceiver(batteryReceiver)
         nav.stop()
         overlay.release()
+        callOverlay.release()
+        rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
     }

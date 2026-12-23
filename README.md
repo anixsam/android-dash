@@ -98,6 +98,25 @@ and taps back to the dash; the dash's route bar has a Google Maps button to go b
 Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
 For use without data, download an offline area in Google Maps too.
 
+### Calls over other apps
+
+While Google Maps or another app is in front, a ringing call floats along the bottom of the
+screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing. It needs
+*Calls and turns over other apps* on the setup screen.
+
+### Riding mode
+
+From about 10 km/h, messages show only who they're from, place search is locked, and the music,
+map and route buttons get bigger. It ends 3 s after you stop. The dash's own notes (stop reached,
+arrived) always show. Settings › Riding mode turns it off.
+
+### Overspeed alert
+
+Off until you turn it on in Settings › Overspeed alert and set your own limit in steps of
+5 km/h. Above it, the speed turns red (also on the chip over Google Maps) and the dash beeps,
+again every 15 s until you slow to 3 km/h under the limit. It doesn't know each road's limit.
+The beep plays at the phone's media volume.
+
 ### Holder reminder
 
 At the end of a ride (at least 3 minutes moving) the dash reminds you to take the
