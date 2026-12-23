@@ -89,6 +89,9 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
 
     // A search started from a shared link fills the box.
     LaunchedEffect(state.search.query) { if (state.search.query.isNotEmpty()) query = state.search.query }
+    // Riding: no typing and no download panel; both stay closed after the stop.
+    val locked = state.rideLock
+    LaunchedEffect(locked) { if (locked) { typing = false; showOffline = false } }
     LaunchedEffect(routing) { if (routing) { typing = false; follow = true } }
 
     Box(Modifier.fillMaxSize().background(DashColors.Map)) {
@@ -112,7 +115,7 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                     SquareButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to dash", onClick = onBack)
                     if (!routing) {
                         SearchBox(
-                            query, active = typing,
+                            query, active = typing, locked = locked,
                             onTap = { typing = true; showOffline = false },
                             onClear = { query = ""; nav?.clearSearch() },
                             modifier = Modifier.weight(1f),
@@ -141,13 +144,15 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
 
             // Right-hand controls.
             Column(Modifier.align(Alignment.TopEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SquareButton(Icons.Rounded.MyLocation, "Recenter", highlighted = follow) { follow = true; recenter++ }
+                // While riding: only the three useful buttons, bigger.
+                val size = if (locked) 72.dp else 50.dp
+                SquareButton(Icons.Rounded.MyLocation, "Recenter", highlighted = follow, size = size) { follow = true; recenter++ }
                 SquareButton(
                     if (state.voiceOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                     if (state.voiceOn) "Voice directions on" else "Voice directions off",
-                    highlighted = state.voiceOn,
+                    highlighted = state.voiceOn, size = size,
                 ) { nav?.setVoice(!state.voiceOn) }
-                SquareButton(
+                if (!locked) SquareButton(
                     when (state.travelMode) {
                         TravelMode.CAR -> Icons.Rounded.DirectionsCar
                         TravelMode.BIKE -> Icons.Rounded.TwoWheeler
@@ -155,10 +160,10 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
                     },
                     "Route for: ${state.travelMode.label}. Tap to change.",
                 ) { nav?.setTravelMode(TravelMode.entries[(state.travelMode.ordinal + 1) % TravelMode.entries.size]) }
-                SquareButton(Icons.Rounded.DownloadForOffline, "Offline maps", highlighted = showOffline || state.offline.busy) {
+                if (!locked) SquareButton(Icons.Rounded.DownloadForOffline, "Offline maps", highlighted = showOffline || state.offline.busy) {
                     showOffline = !showOffline; typing = false
                 }
-                SquareButton(Icons.Rounded.Map, "Open Google Maps", onClick = openGoogleMaps)
+                SquareButton(Icons.Rounded.Map, "Open Google Maps", size = size, onClick = openGoogleMaps)
             }
 
             if (showOffline) {
@@ -187,16 +192,16 @@ fun MapScreen(state: DashState, onBack: () -> Unit, openGoogleMaps: () -> Unit) 
 
 /** Looks like a text box; tapping it opens the glove keyboard instead of the system one. */
 @Composable
-private fun SearchBox(query: String, active: Boolean, onTap: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
+private fun SearchBox(query: String, active: Boolean, locked: Boolean, onTap: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
     Row(
         modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.Panel)
             .border(if (active) 2.dp else 1.dp, if (active) DashColors.Blue else DashColors.GlassBorder, RoundedCornerShape(18.dp))
-            .clickable(role = Role.Button, onClickLabel = "Type a place", onClick = onTap).padding(horizontal = 14.dp),
+            .clickable(enabled = !locked, role = Role.Button, onClickLabel = "Type a place", onClick = onTap).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Search, contentDescription = null, tint = DashColors.TextQuiet)
         Text(
-            if (query.isEmpty()) "Where to?" else (if (query.length > 26) "…" + query.takeLast(25) else query) + if (active) "|" else "",
+            if (query.isEmpty()) (if (locked) "Stop to search" else "Where to?") else (if (query.length > 26) "…" + query.takeLast(25) else query) + if (active) "|" else "",
             style = if (query.isEmpty()) dashText(19.sp, FontWeight.Medium, DashColors.TextFaint) else dashText(19.sp),
             maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f),
         )
@@ -323,13 +328,14 @@ private fun HomeRow(home: Place) {
 private fun RouteBar(state: DashState, onStop: () -> Unit, onOpenGoogle: () -> Unit, modifier: Modifier) {
     val n = state.nav
     val google = state.googleTrip
+    val buttonHeight = if (state.rideLock) 68.dp else 56.dp
     Row(
-        modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
+        modifier.fillMaxWidth().height(if (state.rideLock) 84.dp else 72.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(state.speedKmh?.toString() ?: "–", style = numberText(44.sp, DashColors.Accent))
+            Text(state.speedKmh?.toString() ?: "–", style = numberText(44.sp, DashColors.speed(state.overspeed)))
             Text(" km/h", style = dashText(15.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 8.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -346,13 +352,13 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, onOpenGoogle: () -> U
         }
         if (google != null) {
             Box(
-                Modifier.height(56.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.BlueDeep)
+                Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp)).background(DashColors.BlueDeep)
                     .clickable(role = Role.Button, onClick = onOpenGoogle).padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Google Maps", style = dashText(17.sp, FontWeight.Bold)) }
         }
         Box(
-            Modifier.height(56.dp).clip(RoundedCornerShape(16.dp))
+            Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp))
                 .background(Brush.verticalGradient(listOf(DashColors.DeclineHi, DashColors.Decline)))
                 .clickable(role = Role.Button, onClick = onStop).padding(horizontal = 22.dp),
             contentAlignment = Alignment.Center,
@@ -366,14 +372,14 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun SquareButton(icon: ImageVector, description: String, highlighted: Boolean = false, onClick: () -> Unit) {
+private fun SquareButton(icon: ImageVector, description: String, highlighted: Boolean = false, size: Dp = 50.dp, onClick: () -> Unit) {
     Box(
-        Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))
+        Modifier.size(size).clip(RoundedCornerShape(14.dp))
             .background(if (highlighted) DashColors.BlueDeep else DashColors.Panel)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = if (highlighted) Color.White else DashColors.Text, modifier = Modifier.size(26.dp)) }
+    ) { Icon(icon, contentDescription = description, tint = if (highlighted) Color.White else DashColors.Text, modifier = Modifier.size(size * 0.52f)) }
 }
 
 @Composable

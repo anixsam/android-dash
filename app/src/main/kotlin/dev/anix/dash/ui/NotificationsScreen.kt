@@ -82,15 +82,16 @@ fun NotificationsScreen(state: DashState, onBack: () -> Unit) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.inbox, key = { it.id }) { item -> Card(item, now) }
+                items(state.inbox, key = { it.id }) { item -> Card(item, now, state.rideLock) }
             }
         }
     }
 }
 
 @Composable
-private fun Card(item: InboxItem, now: Long) {
+private fun Card(item: InboxItem, now: Long, rideLock: Boolean) {
     val t = item.toast
+    val message = shownMessage(t, rideLock)
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     Row(
@@ -123,7 +124,7 @@ private fun Card(item: InboxItem, now: Long) {
         Column(Modifier.weight(1f)) {
             Text("${t.appName.uppercase()} · ${ago(now - item.atMs)}", style = dashText(14.sp, FontWeight.SemiBold, DashColors.AcceptGlow))
             Text(t.title, style = dashText(20.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (t.message.isNotEmpty()) Text(t.message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (message.isNotEmpty()) Text(message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (t.hasLocation) Chip("Go", accent = true) { goTo(t) }
         if (t.canClear && !item.stale) Chip(t.clearLabel) { DashRepository.actions?.clearNotification(t.uid) }

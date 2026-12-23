@@ -58,6 +58,12 @@ import kotlin.math.abs
 
 const val BUBBLE_MS = 8_000L
 
+/** The message text, or a stand-in while riding. The dash's own notes always show. */
+fun shownMessage(t: ToastInfo, rideLock: Boolean) = when {
+    !rideLock || t.fromDash || t.message.isEmpty() -> t.message
+    else -> "Stop to read"
+}
+
 /** Start the route to the location in a notification. */
 fun goTo(t: ToastInfo) {
     val text = t.shareText ?: return
@@ -69,20 +75,23 @@ fun goTo(t: ToastInfo) {
  * iPhone notifications as floating bubbles in the top-right corner, newest on top, at
  * most three. Swipe one sideways or up to dismiss it; tap to expand it (the timer then
  * stops). A message with a location gets a Navigate button that starts the route.
+ * With [rideLock] on, a message shows only who it's from and can't be expanded.
  */
 @Composable
-fun NotificationBubbles(toasts: List<ToastInfo>, modifier: Modifier = Modifier) {
+fun NotificationBubbles(toasts: List<ToastInfo>, rideLock: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
-        for (t in toasts.takeLast(3).reversed()) key(t.uid) { Bubble(t) }
+        for (t in toasts.takeLast(3).reversed()) key(t.uid) { Bubble(t, rideLock) }
     }
 }
 
 @Composable
-private fun Bubble(t: ToastInfo) {
+private fun Bubble(t: ToastInfo, rideLock: Boolean) {
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     val dy = remember { Animatable(0f) }
-    var expanded by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
+    val expanded = opened && !rideLock
+    val message = shownMessage(t, rideLock)
     var dragging by remember { mutableStateOf(false) }
     var left by remember { mutableFloatStateOf(1f) } // share of the timer still to run
 
@@ -126,7 +135,7 @@ private fun Bubble(t: ToastInfo) {
             .clip(RoundedCornerShape(30.dp))
             .background(Brush.linearGradient(listOf(DashColors.PanelHi, DashColors.PanelLo)))
             .border(1.dp, DashColors.Ink.copy(alpha = 0.16f), RoundedCornerShape(30.dp))
-            .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
+            .clickable(enabled = !rideLock, role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") { opened = !opened }
             .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -134,9 +143,9 @@ private fun Bubble(t: ToastInfo) {
         AppBadge(t.appName, if (expanded) 1f else left)
         Column(Modifier.weight(1f, fill = false).widthIn(max = if (t.hasLocation) 220.dp else 310.dp)) {
             Text("${t.appName} · ${t.title}", style = dashText(19.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (t.message.isNotEmpty()) {
+            if (message.isNotEmpty()) {
                 Text(
-                    t.message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet),
+                    message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet),
                     maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -149,10 +158,10 @@ private fun Bubble(t: ToastInfo) {
         }
         if (t.hasLocation) {
             Row(
-                Modifier.height(56.dp).clip(RoundedCornerShape(28.dp))
+                Modifier.height(if (rideLock) 72.dp else 56.dp).clip(RoundedCornerShape(36.dp))
                     .background(Brush.verticalGradient(listOf(DashColors.Blue, DashColors.BlueDeep)))
                     .clickable(role = Role.Button) { goTo(t) }
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = if (rideLock) 24.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))

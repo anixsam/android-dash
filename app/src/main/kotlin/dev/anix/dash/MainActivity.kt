@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 // The setup screen has no map: float the turn card over it while routing.
                 val turn = state.nav
                 if (turn != null && state.route != null && (needsSetup || showSetup)) {
-                    TurnPopup(turn, state.route?.destination?.name, state.speedKmh,
+                    TurnPopup(turn, state.route?.destination?.name, state.speedKmh, state.overspeed,
                         Modifier.align(Alignment.BottomEnd).padding(16.dp))
                 }
 
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                         )),
                     )
                 } else if (state.toasts.isNotEmpty() && !showInbox) {
-                    NotificationBubbles(state.toasts, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                    NotificationBubbles(state.toasts, state.rideLock, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
             }
         }
@@ -246,8 +246,8 @@ class MainActivity : ComponentActivity() {
                 listening, if (listening) null else "Open",
             ) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, required = false),
             Check(SetupStep(
-                "Turn card over other apps",
-                "While a route runs, the next turn floats over any app you open.",
+                "Calls and turns over other apps",
+                "Incoming calls and the next turn float over Google Maps or any app you open.",
                 Settings.canDrawOverlays(this), if (Settings.canDrawOverlays(this)) null else "Allow",
             ) {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
