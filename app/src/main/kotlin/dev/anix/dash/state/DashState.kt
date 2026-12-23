@@ -52,6 +52,8 @@ data class ToastInfo(
     val shareText: String? = null,
 ) {
     val hasLocation get() = shareText != null
+    /** The dash's own note (arrived, stop reached), not a message from the phone. */
+    val fromDash get() = uid < 0
 }
 
 data class MediaInfo(
@@ -175,6 +177,20 @@ data class DashState(
     val navigateWith: NavApp = NavApp.GOOGLE,
     /** A trip handed to Google Maps: the dash watches GPS for its stops and destination. */
     val googleTrip: GoogleTrip? = null,
+    /** Stopped on the dash while Google Maps' navigation notification is still up: ignore its turns. */
+    val googleStopped: Boolean = false,
+    /** Draw the dash's own line for a Google Maps trip. Off by default: it can differ from Google's route. */
+    val showRouteLine: Boolean = false,
+    /** Dim the screen after sunset while on bike power. */
+    val dimAtNight: Boolean = true,
+    /** Hide message text and lock typing while riding. */
+    val ridingModeOn: Boolean = true,
+    /** The bike is moving at riding speed (RidingWatch). */
+    val riding: Boolean = false,
+    val overspeedOn: Boolean = false,
+    /** The rider's own limit, km/h, for the overspeed alert. */
+    val speedLimitKmh: Int = 60,
+    val overspeed: Boolean = false,
     /** "Take the dash phone" card text while showing. */
     val holderReminder: String? = null,
     val holderReminderOn: Boolean = true,
@@ -192,4 +208,12 @@ data class DashState(
     val batteryPct: Int = 0,
     val batteryTempC: Float = 0f,
     val log: List<String> = emptyList(),
-)
+) {
+    /** Riding mode is in force: no message text, no typing, bigger buttons. */
+    val rideLock get() = riding && ridingModeOn
+
+    /** A call is ringing and hasn't been hidden. */
+    val ringing get() = call != null && !call.hidden
+
+    val googleLine get() = googleTrip?.shownLine?.takeIf { showRouteLine }
+}

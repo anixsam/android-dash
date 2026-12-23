@@ -18,7 +18,15 @@ import dev.anix.dash.state.DashRepository
 class MapsNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
+        instance = this
         activeNotifications?.filter(::isMapsNav)?.forEach(::read)
+    }
+
+    override fun onListenerDisconnected() { instance = null }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -27,7 +35,10 @@ class MapsNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isMapsNav(sbn)) return
-        DashRepository.update { if (it.route != null) it else it.copy(nav = null, navIcon = null) }
+        DashRepository.update {
+            val s = if (it.googleStopped) it.copy(googleStopped = false, routeError = null) else it
+            if (s.route != null) s else s.copy(nav = null, navIcon = null)
+        }
         // Google ended navigation. Close to the destination it counts as arrived.
         val s = DashRepository.state.value
         val trip = s.googleTrip ?: return
@@ -52,8 +63,8 @@ class MapsNotificationListener : NotificationListenerService() {
         val icon = runCatching {
             sbn.notification.getLargeIcon()?.loadDrawable(this)?.toBitmap(96, 96)
         }.getOrNull()
-        // The in-app route wins over Google Maps while it runs.
-        DashRepository.update { if (it.route != null) it else it.copy(nav = nav, navIcon = icon) }
+        // The in-app route wins over Google Maps while it runs, and a trip stopped on the dash stays gone.
+        DashRepository.update { if (it.route != null || it.googleStopped) it else it.copy(nav = nav, navIcon = icon) }
         val trip = DashRepository.state.value.googleTrip ?: return
         // Check our line against Google's trip length once, at the start.
         if (trip.lineOk == null && trip.line != null) {
@@ -74,5 +85,22 @@ class MapsNotificationListener : NotificationListenerService() {
         }
     }
 
-    private companion object { const val MAPS_PACKAGE = "com.google.android.apps.maps" }
+    private fun navNotifications(): List<StatusBarNotification> =
+        runCatching { activeNotifications?.filter(::isMapsNav) }.getOrNull().orEmpty()
+
+    companion object {
+        private const val MAPS_PACKAGE = "com.google.android.apps.maps"
+        @Volatile private var instance: MapsNotificationListener? = null
+
+        /** Whether Google Maps is navigating; null when the dash has no notification access. */
+        fun isNavigating(): Boolean? = instance?.navNotifications()?.isNotEmpty()
+
+        /** Presses "Exit navigation" on Google Maps' notification. False if there's no such button. */
+        fun exitNavigation(): Boolean {
+            val exit = instance?.navNotifications().orEmpty()
+                .flatMap { it.notification.actions?.toList().orEmpty() }
+                .firstOrNull { MapsNavParser.isExitAction(it.title) } ?: return false
+            return runCatching { exit.actionIntent.send() }.isSuccess
+        }
+    }
 }

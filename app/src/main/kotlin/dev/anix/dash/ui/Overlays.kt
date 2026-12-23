@@ -1,5 +1,6 @@
 package dev.anix.dash.ui
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -80,26 +82,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun CallOverlay(state: DashState, call: CallInfo, modifier: Modifier = Modifier) {
-    val haptic = LocalHapticFeedback.current
-    // Buzz like a ringing phone: twice every 2 s while the screen is up.
-    LaunchedEffect(call.uid) {
-        while (true) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress); delay(250)
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress); delay(1_750)
-        }
-    }
-
-    // One tap only: a bump in the road must not hit both buttons.
-    var lastTap by remember { mutableLongStateOf(0L) }
-    fun once(action: () -> Unit) {
-        val now = System.currentTimeMillis()
-        if (now - lastTap < 300) return
-        lastTap = now
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        action()
-    }
-    val accept = { once { DashRepository.actions?.acceptCall(call.uid); DashRepository.answered(call); DashRepository.hideCall() } }
-    val decline = { once { DashRepository.actions?.declineCall(call.uid) } }
+    val (accept, decline) = rememberCallActions(call)
 
     BoxWithConstraints(
         modifier
@@ -140,6 +123,98 @@ fun CallOverlay(state: DashState, call: CallInfo, modifier: Modifier = Modifier)
     }
 }
 
+/** Buzzes while [call] rings and returns what Accept and Decline do. */
+@Composable
+private fun rememberCallActions(call: CallInfo): Pair<() -> Unit, () -> Unit> {
+    val haptic = LocalHapticFeedback.current
+    // Buzz like a ringing phone: twice every 2 s while the call is on screen.
+    LaunchedEffect(call.uid) {
+        while (true) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress); delay(250)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress); delay(1_750)
+        }
+    }
+
+    // One tap only: a bump in the road must not hit both buttons.
+    var lastTap by remember { mutableLongStateOf(0L) }
+    fun once(action: () -> Unit) {
+        val now = System.currentTimeMillis()
+        if (now - lastTap < 300) return
+        lastTap = now
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        action()
+    }
+    val accept = { once { DashRepository.actions?.acceptCall(call.uid); DashRepository.answered(call); DashRepository.hideCall() } }
+    val decline = { once { DashRepository.actions?.declineCall(call.uid) } }
+    return accept to decline
+}
+
+/** The ringing call as a card over Google Maps or another app: caller, Decline, Accept and a small hide button. */
+@Composable
+fun CallCard(call: CallInfo) {
+    val (accept, decline) = rememberCallActions(call)
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Box(Modifier.padding(10.dp).then(if (landscape) Modifier.width(680.dp) else Modifier.fillMaxWidth())) {
+        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF7101622))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp)).padding(12.dp)
+        if (landscape) {
+            Row(card, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CardHide()
+                CardCaller(call, Modifier.weight(1f))
+                CardButton("Decline", Icons.Rounded.CallEnd, Color(0xFFEB4D3D), call.canDecline, Modifier.width(150.dp), decline)
+                CardButton("Accept", Icons.Rounded.Call, Color(0xFF248A3D), call.canAccept, Modifier.width(150.dp), accept)
+            }
+        } else {
+            Column(card, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardCaller(call, Modifier.weight(1f))
+                    CardHide()
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CardButton("Decline", Icons.Rounded.CallEnd, Color(0xFFEB4D3D), call.canDecline, Modifier.weight(1f), decline)
+                    CardButton("Accept", Icons.Rounded.Call, Color(0xFF248A3D), call.canAccept, Modifier.weight(1f), accept)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardCaller(call: CallInfo, modifier: Modifier) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(call.uid) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
+    val secs = ((now - call.startedAtMs) / 1000).coerceAtLeast(0)
+    Column(modifier) {
+        Text(call.caller, style = dashText(26.sp, FontWeight.Bold, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "${call.detail} · ringing ${secs / 60}:%02d".format(secs % 60),
+            style = dashText(16.sp, FontWeight.Medium, Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun CardButton(label: String, icon: ImageVector, color: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(84.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(24.dp)).background(color)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+        Text(label, style = dashText(20.sp, FontWeight.Bold, Color.White), maxLines = 1)
+    }
+}
+
+/** Hides the card; the phone keeps ringing. */
+@Composable
+private fun CardHide() {
+    Box(
+        Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+            .clickable(role = Role.Button, onClickLabel = "Hide, keep ringing") { DashRepository.hideCall() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.ExpandMore, contentDescription = "Hide, keep ringing", tint = Color.White.copy(alpha = 0.8f)) }
+}
+
 /** Speed and the next turn, small, so the road info is never lost during a call. */
 @Composable
 private fun RideStrip(state: DashState, modifier: Modifier) {
@@ -155,7 +230,7 @@ private fun RideStrip(state: DashState, modifier: Modifier) {
         }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(state.speedKmh?.toString() ?: "–", style = numberText(28.sp, DashColors.Accent))
+            Text(state.speedKmh?.toString() ?: "–", style = numberText(28.sp, if (state.overspeed) Color(0xFFFF6B5A) else DashColors.Accent))
             Text(" km/h", style = dashText(14.sp, color = Color.White.copy(alpha = 0.6f)), modifier = Modifier.padding(bottom = 4.dp))
         }
     }

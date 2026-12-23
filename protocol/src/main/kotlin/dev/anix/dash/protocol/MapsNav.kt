@@ -54,6 +54,11 @@ object MapsNavParser {
         )
     }
 
+    private val EXIT = Regex("""(?i)\b(exit|stop|end|quit|close)\b""")
+
+    /** True for the button on Maps' navigation notification that ends navigation ("Exit navigation"). */
+    fun isExitAction(title: CharSequence?): Boolean = title != null && EXIT.containsMatchIn(title)
+
     /** Splits a summary line on the separators Maps uses; handy for showing the raw text. */
     fun summaryParts(subText: CharSequence?): List<String> =
         subText?.toString()?.split(SEPARATORS)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()

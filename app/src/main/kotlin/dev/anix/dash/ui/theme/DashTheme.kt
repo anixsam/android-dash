@@ -42,6 +42,8 @@ object DashColors {
     val PanelLo get() = pick(Color(0xF20E1320), Color(0xF7EEF2F8))
 
     val Accent get() = pick(Color(0xFFFFB020), Color(0xFFC77A00))   // speed and live values
+    /** The speed itself: amber, or red while over the rider's limit. */
+    fun speed(over: Boolean) = if (over) pick(Color(0xFFFF6B5A), Color(0xFFC62A30)) else Accent
     val Blue = Color(0xFF3D8BFF)
     val BlueDeep = Color(0xFF1F5FE0)
     val NavGreen = Color(0xEB107A4A) // turn banner

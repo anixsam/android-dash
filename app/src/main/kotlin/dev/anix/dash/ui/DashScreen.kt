@@ -123,7 +123,7 @@ private fun DashLandscape(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig
             MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.weight(1f).fillMaxHeight())
             if (!bigMap) {
                 Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MusicCard(s.media, Modifier.weight(1f).fillMaxWidth())
+                    MusicCard(s.media, Modifier.weight(1f).fillMaxWidth(), rideLock = s.rideLock)
                     Tiles(nav, Modifier.height(80.dp).fillMaxWidth())
                 }
             }
@@ -137,7 +137,7 @@ private fun DashPortrait(s: DashState, nav: DashNav, bigMap: Boolean, toggleBig:
         TopBar(s, nav.openPhones)
         MapCard(s, nav.openMap, bigMap, toggleBig, Modifier.fillMaxWidth().weight(1f))
         if (!bigMap) {
-            MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true)
+            MusicCard(s.media, Modifier.fillMaxWidth().height(200.dp), big = true, rideLock = s.rideLock)
             Tiles(nav, Modifier.fillMaxWidth().height(96.dp))
         }
         Rail(nav, s.unread, vertical = false, modifier = Modifier.fillMaxWidth().height(72.dp))
@@ -242,7 +242,7 @@ private fun Rail(nav: DashNav, unread: Int, vertical: Boolean, modifier: Modifie
 private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig: () -> Unit, modifier: Modifier) {
     Box(modifier.clip(CardShape).background(DashColors.Map).border(1.dp, DashColors.GlassBorder, CardShape)) {
         DashMap(
-            position = s.position, headingDeg = s.headingDeg, route = s.route?.points ?: s.googleTrip?.shownLine,
+            position = s.position, headingDeg = s.headingDeg, route = s.route?.points ?: s.googleLine,
             follow = true, interactive = false, modifier = Modifier.fillMaxSize(),
             pin = s.googleTrip?.destination?.location,
             stops = s.googleTrip?.stops.orEmpty().map { it.location },
@@ -261,35 +261,38 @@ private fun MapCard(s: DashState, onOpen: () -> Unit, bigMap: Boolean, toggleBig
         RoundButton(
             if (bigMap) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
             if (bigMap) "Smaller map" else "Bigger map",
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), size = 52.dp, onClick = toggleBig,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), size = if (s.rideLock) 68.dp else 52.dp, onClick = toggleBig,
         )
 
+        // Over the limit: the whole speed box turns red.
+        val over = s.overspeed
         Row(
-            Modifier.align(Alignment.BottomStart).padding(8.dp).height(56.dp)
-                .clip(RoundedCornerShape(16.dp)).background(DashColors.PanelDeep)
+            Modifier.align(Alignment.BottomStart).padding(8.dp).height(if (s.rideLock) 72.dp else 56.dp)
+                .clip(RoundedCornerShape(16.dp)).background(if (over) DashColors.Decline else DashColors.PanelDeep)
                 .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(s.speedKmh?.toString() ?: "–", style = numberText(40.sp, DashColors.Accent))
-                Text(" km/h", style = dashText(14.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 7.dp))
+                Text(s.speedKmh?.toString() ?: "–", style = numberText(if (s.rideLock) 54.sp else 40.sp, if (over) Color.White else DashColors.Accent))
+                Text(" km/h", style = dashText(14.sp, color = if (over) Color.White else DashColors.TextQuiet), modifier = Modifier.padding(bottom = 7.dp))
             }
             if (n != null) {
-                TwoLine(n.remainingDistance ?: "", n.arrival?.let { "arrive $it" } ?: n.remainingTime ?: "")
+                TwoLine(n.remainingDistance ?: "", n.arrival?.let { "arrive $it" } ?: n.remainingTime ?: "", over)
             }
         }
 
-        if (bigMap) MiniPlayer(s.media, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        if (bigMap) MiniPlayer(s.media, s.rideLock, Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
 }
 
 /** Now playing in one line with play/pause and next, for the big map. */
 @Composable
-private fun MiniPlayer(m: MediaInfo, modifier: Modifier) {
+private fun MiniPlayer(m: MediaInfo, rideLock: Boolean, modifier: Modifier) {
     val send: (RemoteCommand) -> Unit = { DashRepository.actions?.media(it) }
+    val button = if (rideLock) 64.dp else 48.dp
     Row(
-        modifier.height(56.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.PanelDeep)
+        modifier.height(if (rideLock) 72.dp else 56.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(16.dp)).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -297,23 +300,23 @@ private fun MiniPlayer(m: MediaInfo, modifier: Modifier) {
             Text(m.title.ifEmpty { "Nothing playing" }, style = dashText(15.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.artist.isNotEmpty()) Text(m.artist, style = dashText(13.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        RoundButton(if (m.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (m.playing) "Pause" else "Play", size = 48.dp, filled = true) {
+        RoundButton(if (m.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (m.playing) "Pause" else "Play", size = button, filled = true) {
             send(RemoteCommand.TOGGLE_PLAY_PAUSE)
         }
-        RoundButton(Icons.Rounded.SkipNext, "Next track", size = 48.dp) { send(RemoteCommand.NEXT_TRACK) }
+        RoundButton(Icons.Rounded.SkipNext, "Next track", size = button) { send(RemoteCommand.NEXT_TRACK) }
     }
 }
 
 @Composable
-private fun TwoLine(top: String, bottom: String) {
+private fun TwoLine(top: String, bottom: String, onRed: Boolean) {
     Column {
-        Text(top, style = dashText(17.sp))
-        Text(bottom, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet))
+        Text(top, style = dashText(17.sp, color = if (onRed) Color.White else DashColors.Text))
+        Text(bottom, style = dashText(17.sp, FontWeight.Medium, if (onRed) Color.White else DashColors.TextQuiet))
     }
 }
 
 @Composable
-private fun MusicCard(m: MediaInfo, modifier: Modifier, big: Boolean = false) {
+private fun MusicCard(m: MediaInfo, modifier: Modifier, big: Boolean = false, rideLock: Boolean = false) {
     val send: (RemoteCommand) -> Unit = { DashRepository.actions?.media(it) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(m.playing) { while (m.playing) { now = System.currentTimeMillis(); delay(1_000) } }
@@ -332,7 +335,7 @@ private fun MusicCard(m: MediaInfo, modifier: Modifier, big: Boolean = false) {
             }
             ProgressLine(fraction, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                val size = if (big) 72.dp else 60.dp
+                val size = if (rideLock) 80.dp else if (big) 72.dp else 60.dp
                 RoundButton(Icons.Rounded.SkipPrevious, "Previous track", size = size) { send(RemoteCommand.PREVIOUS_TRACK) }
                 RoundButton(if (m.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (m.playing) "Pause" else "Play", size = size, filled = true) {
                     send(RemoteCommand.TOGGLE_PLAY_PAUSE)

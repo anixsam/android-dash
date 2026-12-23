@@ -23,38 +23,87 @@ class RideTest {
         assertTrue(LineMatch.offLine(LatLon(10.002, 76.005), line) in 200.0..240.0)
     }
 
-    private fun ride(w: RideWatch, fromMs: Long, toMs: Long, kmh: Int) {
+    /** Feeds one speed from [fromMs] to [toMs]; returns the first reminder. */
+    private fun ride(w: RideWatch, fromMs: Long, toMs: Long, kmh: Int?): RideWatch.Reason? {
+        var first: RideWatch.Reason? = null
         var t = fromMs
-        while (t <= toMs) { w.onSpeed(t, kmh); t += 1_000 }
+        while (t <= toMs) { val r = w.onSpeed(t, kmh); if (first == null) first = r; t += 1_000 }
+        return first
     }
 
     @Test fun noReminderWithoutARide() {
         val w = RideWatch()
         ride(w, 0, 60_000, 30)
-        ride(w, 61_000, 70_000, 0)
-        assertNull(w.onPowerLost())
+        w.onPowerLost(61_000)
+        assertNull(ride(w, 61_000, 120_000, 0))
     }
 
-    @Test fun powerOffAfterRide() {
+    @Test fun powerOffAfterRideOncePerStop() {
         val w = RideWatch()
         ride(w, 0, 200_000, 40)
         ride(w, 201_000, 210_000, 0)
-        assertEquals(RideWatch.Reason.POWER_OFF, w.onPowerLost())
-        assertNull(w.onPhoneLost()) // once per stop
+        w.onPowerLost(210_000)
+        assertNull(ride(w, 211_000, 220_000, 0)) // a moment's grace
+        assertEquals(RideWatch.Reason.POWER_OFF, ride(w, 221_000, 230_000, 0))
+        w.onPhoneLost(231_000)
+        assertNull(ride(w, 231_000, 900_000, 0))
     }
 
-    @Test fun notWhileMoving() {
+    @Test fun engineOffAndOnAgainAtASignal() {
         val w = RideWatch()
         ride(w, 0, 200_000, 40)
-        assertNull(w.onPhoneLost())
+        w.onPowerLost(205_000)
+        assertNull(ride(w, 201_000, 215_000, 0))
+        w.onPowerBack()
+        assertNull(ride(w, 216_000, 260_000, 0))
+    }
+
+    @Test fun longSignalDoesNotUseUpTheRealStop() {
+        val w = RideWatch()
+        ride(w, 0, 200_000, 40)
+        w.onPowerLost(202_000)
+        assertEquals(RideWatch.Reason.POWER_OFF, ride(w, 201_000, 230_000, 0))
+        w.onPowerBack()
+        ride(w, 231_000, 270_000, 40) // well under a new 3-minute ride
+        assertTrue(w.moving)
+        w.onPowerLost(272_000)
+        assertEquals(RideWatch.Reason.POWER_OFF, ride(w, 271_000, 300_000, 0))
+    }
+
+    @Test fun arrivingWaitsForTheStop() {
+        val w = RideWatch()
+        ride(w, 0, 200_000, 40)
+        w.onArrived(200_000)
+        assertNull(ride(w, 201_000, 260_000, 25)) // rides past, looks for parking
+        assertEquals(RideWatch.Reason.ARRIVED, ride(w, 261_000, 280_000, 0))
+    }
+
+    @Test fun neverWhileMoving() {
+        val w = RideWatch()
+        ride(w, 0, 200_000, 40)
+        w.onPhoneLost(200_000); w.onPowerLost(200_000)
+        assertNull(ride(w, 201_000, 400_000, 40))
+        assertNull(ride(w, 401_000, 430_000, 0)) // lost minutes ago, not at this stop
+    }
+
+    @Test fun gpsLostInATunnelIsNotAStop() {
+        val w = RideWatch()
+        ride(w, 0, 200_000, 40)
+        w.onPhoneLost(202_000)
+        assertNull(ride(w, 201_000, 225_000, null))
+    }
+
+    @Test fun basementParkingWithoutGps() {
+        val w = RideWatch()
+        ride(w, 0, 200_000, 40)
+        w.onPowerLost(215_000)
+        assertEquals(RideWatch.Reason.POWER_OFF, ride(w, 201_000, 240_000, null))
     }
 
     @Test fun parked() {
         val w = RideWatch()
         ride(w, 0, 200_000, 40)
-        var r: RideWatch.Reason? = null
-        var t = 201_000L
-        while (t < 201_000L + 6 * 60_000L && r == null) { r = w.onSpeed(t, 0); t += 1_000 }
-        assertEquals(RideWatch.Reason.PARKED, r)
+        assertNull(ride(w, 201_000, 201_000 + 4 * 60_000, 0))
+        assertEquals(RideWatch.Reason.PARKED, ride(w, 442_000, 201_000 + 6 * 60_000, 0))
     }
 }

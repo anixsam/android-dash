@@ -10,14 +10,8 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.anix.dash.MainActivity
 import dev.anix.dash.state.DashRepository
@@ -57,8 +51,8 @@ class TurnOverlay(private val context: Context) {
                 run {
                     val s by DashRepository.state.collectAsStateWithLifecycle()
                     // Over Google Maps its own guidance is on screen: just a way back to the dash.
-                    if (s.googleTrip != null) BackToDashChip(s.speedKmh)
-                    else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh) }
+                    if (s.googleTrip != null) BackToDashChip(s.speedKmh, s.overspeed)
+                    else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh, s.overspeed) }
                 }
             }
         }
@@ -93,20 +87,4 @@ class TurnOverlay(private val context: Context) {
     }
 
     fun release() = remove()
-
-    /** Lifecycle and saved state for a Compose view that lives in a window, not an activity. */
-    private class OverlayOwner : SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val saved = SavedStateRegistryController.create(this)
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
-
-        init {
-            saved.performAttach()
-            saved.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-
-        fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
-    }
 }

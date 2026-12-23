@@ -30,7 +30,7 @@ import dev.anix.dash.ui.theme.DashColors
  * other apps while a route runs and the dash isn't on screen, and over the setup screen.
  */
 @Composable
-fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modifier = Modifier) {
+fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, overspeed: Boolean, modifier: Modifier = Modifier) {
     Column(
         modifier.width(300.dp).clip(RoundedCornerShape(22.dp)).background(DashColors.PanelDeep)
             .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(22.dp)),
@@ -51,7 +51,7 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modi
         ) {
             speedKmh?.let {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$it", style = numberText(28.sp, DashColors.Accent))
+                    Text("$it", style = numberText(28.sp, DashColors.speed(overspeed)))
                     Text(" km/h", style = dashText(13.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 4.dp))
                 }
             }
@@ -68,15 +68,15 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, modifier: Modi
 
 /** Over Google Maps: speed and a tap target back to the dash (the overlay opens it on tap). */
 @Composable
-fun BackToDashChip(speedKmh: Int?, modifier: Modifier = Modifier) {
+fun BackToDashChip(speedKmh: Int?, overspeed: Boolean, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(20.dp)).background(DashColors.PanelDeep)
+        modifier.clip(RoundedCornerShape(20.dp)).background(if (overspeed) DashColors.Decline else DashColors.PanelDeep)
             .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(speedKmh?.toString() ?: "–", style = numberText(30.sp, DashColors.Accent))
-        Text("km/h", style = dashText(14.sp, color = DashColors.TextQuiet))
-        Text("Dash ›", style = dashText(17.sp, FontWeight.Bold))
+        Text(speedKmh?.toString() ?: "–", style = numberText(30.sp, if (overspeed) Color.White else DashColors.Accent))
+        Text("km/h", style = dashText(14.sp, color = if (overspeed) Color.White else DashColors.TextQuiet))
+        Text("Dash ›", style = dashText(17.sp, FontWeight.Bold, if (overspeed) Color.White else DashColors.Text))
     }
 }

@@ -205,6 +205,9 @@ object RouteLinks {
  * The `"rd"` key marks the notification as data, so the dash hides it instead of showing a bubble.
  */
 object RideData {
+    /** Only the iPhone's Shortcuts app may send data; anyone can type it into a chat. */
+    fun isTrustedSender(appId: String): Boolean = appId.startsWith("com.apple.shortcuts", ignoreCase = true)
+
     data class Message(val stops: List<RouteLinks.Stop>?, val url: String?, val go: Boolean?)
 
     /** True if [text] carries a Ride Dash data message (even a broken one, so it's never shown raw). */
