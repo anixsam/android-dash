@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.anix.dash.protocol.Sun
 import dev.anix.dash.service.DashService
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.ui.CallOverlay
@@ -325,7 +326,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // -----------------------------------------------------------------------
-    // Screen: on and bright while on bike power, dimmer when hot
+    // Screen: on while on bike power, bright by day, dimmer after dark or when hot
     // -----------------------------------------------------------------------
 
     private fun watchPowerAndHeat() {
@@ -334,9 +335,12 @@ class MainActivity : ComponentActivity() {
                 DashRepository.state.collect { s ->
                     if (s.usbPower) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    // On bike power: full by day, dimmed after dark (the sun's height where we are).
+                    val here = s.position
+                    val level = if (s.dimAtNight && here != null) Sun.brightness(Sun.elevationDeg(here, System.currentTimeMillis())) else 1f
                     val brightness = when {
-                        s.batteryTempC >= HOT_C -> 0.6f
-                        s.usbPower -> 1f
+                        s.batteryTempC >= HOT_C -> minOf(0.6f, level)
+                        s.usbPower -> level
                         else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     }
                     if (window.attributes.screenBrightness != brightness) {

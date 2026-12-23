@@ -1,6 +1,8 @@
 package dev.anix.dash.protocol
 
 import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -39,5 +41,12 @@ class MapsNavParserTest {
 
     @Test fun emptyNotificationIsIgnored() {
         assertNull(MapsNavParser.parse(null, "  ", "18 min"))
+    }
+
+    @Test fun exitButton() {
+        assertTrue(MapsNavParser.isExitAction("Exit navigation"))
+        assertFalse(MapsNavParser.isExitAction("Mute"))
+        assertFalse(MapsNavParser.isExitAction("Send ETA"))
+        assertFalse(MapsNavParser.isExitAction(null))
     }
 }

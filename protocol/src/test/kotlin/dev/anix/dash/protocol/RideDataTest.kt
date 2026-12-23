@@ -46,4 +46,11 @@ class RideDataTest {
         assertEquals(true, cut.go)
         assertNull(RideData.find("""{"rd":1,"to":[200,5]}"""))
     }
+
+    @Test fun onlyShortcutsMaySendData() {
+        assertTrue(RideData.isTrustedSender("com.apple.shortcuts"))
+        assertFalse(RideData.isTrustedSender("net.whatsapp.WhatsApp"))
+        assertFalse(RideData.isTrustedSender("com.apple.MobileSMS"))
+        assertFalse(RideData.isTrustedSender(""))
+    }
 }

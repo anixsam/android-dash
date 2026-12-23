@@ -57,7 +57,7 @@ class DashService : LifecycleService() {
         // End-of-ride reminder: speed every 2 s, bike power off, the pocket phone leaving.
         lifecycleScope.launch {
             while (true) {
-                HolderReminder.check(this@DashService, HolderReminder.watch.onSpeed(System.currentTimeMillis(), DashRepository.state.value.speedKmh))
+                HolderReminder.tick(this@DashService, DashRepository.state.value.speedKmh)
                 kotlinx.coroutines.delay(2_000)
             }
         }
@@ -65,8 +65,9 @@ class DashService : LifecycleService() {
             var was = DashRepository.state.value.link
             DashRepository.state.map { it.link }.distinctUntilChanged().collect { now ->
                 if (was == LinkStatus.CONNECTED && now != LinkStatus.CONNECTED && now != LinkStatus.BLUETOOTH_OFF) {
-                    HolderReminder.check(this@DashService, HolderReminder.watch.onPhoneLost())
+                    HolderReminder.watch.onPhoneLost(System.currentTimeMillis())
                 }
+                if (now == LinkStatus.CONNECTED) HolderReminder.watch.onPhoneBack()
                 was = now
             }
         }
@@ -114,8 +115,8 @@ class DashService : LifecycleService() {
         override fun onReceive(context: Context, intent: Intent) {
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             if (DashRepository.state.value.usbPower && !plugged) {
-                HolderReminder.check(this@DashService, HolderReminder.watch.onPowerLost())
-            }
+                HolderReminder.watch.onPowerLost(System.currentTimeMillis())
+            } else if (plugged) HolderReminder.watch.onPowerBack()
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
             val temp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f

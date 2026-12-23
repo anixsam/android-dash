@@ -90,9 +90,10 @@ stops included, in the travel mode below (two-wheeler for Bike). The dash plans
 nothing itself: its turn card, distance and ETA are Google's own, read from Maps'
 navigation notification. Once Google starts navigating, the dash comes back to the
 front and Google keeps guiding behind it. Google doesn't share its route line, so
-the dash draws its own line for the trip only when its length matches Google's
-(within 10 %) and hides it as soon as you leave it; otherwise just the destination
-and stop pins. Over Google Maps a small chip shows speed
+the dash map shows just the destination and stop pins. Settings › Dash's own route line ›
+Show draws the dash's own line when its length matches Google's (within 10 %), from the
+next trip on; it can still follow different roads. **Stop** on the dash also presses *Exit navigation* on
+Google Maps' notification; if that doesn't work, the dash says so. Over Google Maps a small chip shows speed
 and taps back to the dash; the dash's route bar has a Google Maps button to go back.
 Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
 For use without data, download an offline area in Google Maps too.
@@ -100,9 +101,10 @@ For use without data, download an offline area in Google Maps too.
 ### Holder reminder
 
 At the end of a ride (at least 3 minutes moving) the dash reminds you to take the
-phone off the handlebar: when the bike's power to the phone goes off while stopped,
-when your pocket phone's Bluetooth link drops while stopped (you walked away), after
-5 minutes parked, or on arrival. It sounds, vibrates and shows a full-screen card.
+phone off the handlebar, only once you've stopped: 15 s after the bike's power to the
+phone goes off, when your pocket phone's Bluetooth link drops (you walked away), 10 s after
+stopping at your destination, or after 5 minutes parked. The card goes away by itself when
+you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card.
 Settings › Holder reminder turns it off.
 
 ### Car, bike or walking
@@ -126,7 +128,8 @@ no live traffic, so they won't match Google Maps exactly.
 
   The `"rd"` marks the notification as data: the dash never shows it as a bubble,
   clears it on the phone straight away, and starts the route after a 6-second Cancel
-  window. Add `"go":true` to start at once, `"go":false` to only show it.
+  window. Only the Shortcuts app can do this: the same text in a chat shows as a normal
+  message. Add `"go":true` to start at once, `"go":false` to only show it.
   To stop the phone itself buzzing: Settings › Notifications › Shortcuts, turn off
   Sounds and Banners but keep Notification Centre on (the dash only gets
   notifications that reach Notification Centre).
@@ -163,7 +166,9 @@ Share System Notifications on the iPhone; the log on the setup screen lists each
 ### Settings
 
 The Settings button on the rail: Dark or Light theme (the map switches to a light
-style too, and offline areas cover both) and a 12- or 24-hour clock.
+style too, and offline areas cover both), a 12- or 24-hour clock, and **Dim after dark**:
+on bike power the screen is at full brightness by day and eases down to 35 % around sunset,
+worked out from your position without data.
 
 ### Big map
 
@@ -208,14 +213,12 @@ app/        Android app
 
 ## What was checked
 
-- `protocol` builds and its 41 unit tests pass.
+- GitHub Actions builds the whole app and runs the `protocol` unit tests on every pull
+  request and on `main` (`.github/workflows/build.yml`).
 - The Bluetooth, GPS, Maps and state code compiles against the Android 15
   framework classes.
 - The Compose screens, including the map, compile against Compose 1.7, Haze 1.1.1
   and MapLibre 11.6.1.
-- `MainActivity`, `DashService` and `TurnOverlay` have not been compiled yet (they need the
-  AndroidX libraries from Google's Maven repository). Android Studio's first
-  sync and build will be their first check.
 - The iPhone link has been confirmed on a real phone. The map and routing have
   not run on a device yet.
 

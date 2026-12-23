@@ -175,6 +175,12 @@ data class DashState(
     val navigateWith: NavApp = NavApp.GOOGLE,
     /** A trip handed to Google Maps: the dash watches GPS for its stops and destination. */
     val googleTrip: GoogleTrip? = null,
+    /** Stopped on the dash while Google Maps' navigation notification is still up: ignore its turns. */
+    val googleStopped: Boolean = false,
+    /** Draw the dash's own line for a Google Maps trip. Off by default: it can differ from Google's route. */
+    val showRouteLine: Boolean = false,
+    /** Dim the screen after sunset while on bike power. */
+    val dimAtNight: Boolean = true,
     /** "Take the dash phone" card text while showing. */
     val holderReminder: String? = null,
     val holderReminderOn: Boolean = true,
@@ -192,4 +198,6 @@ data class DashState(
     val batteryPct: Int = 0,
     val batteryTempC: Float = 0f,
     val log: List<String> = emptyList(),
-)
+) {
+    val googleLine get() = googleTrip?.shownLine?.takeIf { showRouteLine }
+}
