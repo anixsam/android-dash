@@ -64,7 +64,7 @@ class TurnOverlay(private val context: Context) {
         // app bars, so it doesn't cover ⋮ menus (as it did on Android's settings pages).
         // The turn card keeps the top corner. A dragged position wins either way.
         if (!moved) {
-            params.y = if (DashRepository.state.value.googleTrip != null) context.resources.displayMetrics.heightPixels / 3 else 24
+            params.y = if (DashRepository.state.value.onGoogleTrip) context.resources.displayMetrics.heightPixels / 3 else 24
         }
         val o = OverlayOwner().also { owner = it }
         val v = ComposeView(context).apply {
@@ -74,7 +74,7 @@ class TurnOverlay(private val context: Context) {
                 run {
                     val s by DashRepository.state.collectAsStateWithLifecycle()
                     // Over Google Maps its own guidance is on screen: just a way back to the dash.
-                    if (s.googleTrip != null) {
+                    if (s.onGoogleTrip) {
                         if (expanded.value) {
                             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                             LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
@@ -121,7 +121,7 @@ class TurnOverlay(private val context: Context) {
      * else opens or closes the details. Elsewhere (the dash's own turn card) a tap opens the dash.
      */
     private fun onTap(v: android.view.View, e: MotionEvent) {
-        if (DashRepository.state.value.googleTrip == null) return openDash()
+        if (!DashRepository.state.value.onGoogleTrip) return openDash()
         val topRow = 64 * context.resources.displayMetrics.density
         if (e.x > v.width * 0.62f && (!expanded.value || e.y < topRow)) openDash()
         else expanded.value = !expanded.value

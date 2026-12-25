@@ -217,5 +217,7 @@ data class DashState(
     /** A call is ringing and hasn't been hidden. */
     val ringing get() = call != null && !call.hidden
 
+    /** Google Maps is guiding: a trip sent from the dash, or one already running in Maps (e.g. after a dash restart). */
+    val onGoogleTrip get() = googleTrip != null || (route == null && nav != null)
     val googleLine get() = googleTrip?.shownLine?.takeIf { showRouteLine }
 }
