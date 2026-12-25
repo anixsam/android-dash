@@ -117,6 +117,8 @@ class DashService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_FORGET_PHONE) Handler(thread.looper).post { link.forget() }
+        // Started without location (restarted in the background)? The app is opening now: add it back.
+        if (!withLocation && intent != null) startInForeground()
         return START_STICKY
     }
 
@@ -148,11 +150,22 @@ class DashService : LifecycleService() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-        )
+        // Android refuses the location type when it restarts the service in the background
+        // (e.g. after "clear all"). Keep the phone link, calls and floats running without it;
+        // GPS speed comes back once the app is opened.
+        withLocation = runCatching {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        }.isSuccess
+        if (!withLocation) {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            DashRepository.log("Restarted in the background: GPS speed is paused until Ride Dash is opened")
+        }
     }
+
+    private var withLocation = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
