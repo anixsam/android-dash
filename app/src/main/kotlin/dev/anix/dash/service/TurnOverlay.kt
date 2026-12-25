@@ -83,6 +83,7 @@ class TurnOverlay(private val context: Context) {
                         } else BackToDashChip(
                             s.speedKmh, s.overspeed,
                             phoneLinked = s.link == LinkStatus.CONNECTED, phoneBattery = s.phoneBattery,
+                            remindHolder = s.holderReminderOn,
                         )
                     }
                     else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh, s.overspeed) }

@@ -79,6 +79,7 @@ fun BackToDashChip(
     modifier: Modifier = Modifier,
     phoneLinked: Boolean = false,
     phoneBattery: Int? = null,
+    remindHolder: Boolean = false,
 ) {
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(if (overspeed) DashColors.Decline else DashColors.PanelDeep)
@@ -96,6 +97,8 @@ fun BackToDashChip(
                 style = dashText(15.sp, FontWeight.SemiBold, if (overspeed) Color.White else DashColors.Text),
             )
         }
+        // Standing "take the phone off the holder" reminder, as a small phone icon.
+        if (remindHolder) Icon(Icons.Rounded.PhoneAndroid, "Take the phone off the holder", tint = if (overspeed) Color.White else DashColors.Accent, modifier = Modifier.size(20.dp))
         Text("Dash ›", style = dashText(17.sp, FontWeight.Bold, if (overspeed) Color.White else DashColors.Text))
     }
 }
@@ -142,7 +145,7 @@ fun ExpandedDashChip(s: DashState, clock: String, modifier: Modifier = Modifier)
             Text("♪ " + listOf(m.title, m.artist).filter { it.isNotBlank() }.joinToString(" – "),
                 style = dashText(15.sp, color = if (s.overspeed) Color.White else DashColors.TextQuiet), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(
+        if (s.holderReminderOn) Row(
             Modifier.clip(RoundedCornerShape(12.dp)).background(DashColors.Accent.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

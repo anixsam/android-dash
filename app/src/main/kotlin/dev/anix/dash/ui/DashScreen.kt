@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -163,6 +164,17 @@ private fun TopBar(s: DashState, openPhones: () -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
+        // Standing reminder while Holder reminder is on (the full alert still comes at the end).
+        if (s.holderReminderOn && s.activeCall == null) {
+            Row(
+                Modifier.padding(end = 12.dp).clip(RoundedCornerShape(14.dp)).background(DashColors.Accent.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = DashColors.Accent, modifier = Modifier.size(18.dp))
+                Text("Take phone off holder", style = dashText(15.sp, FontWeight.SemiBold), maxLines = 1)
+            }
+        }
         s.activeCall?.let { c ->
             // Call timer; tap to close it when the call is over (iOS doesn't tell us).
             val secs = ((now - c.startedAtMs) / 1000).coerceAtLeast(0)
