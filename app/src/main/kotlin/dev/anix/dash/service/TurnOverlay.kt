@@ -67,7 +67,7 @@ class TurnOverlay(private val context: Context) {
         // The turn card keeps the top corner. A dragged position wins either way.
         val dm = context.resources.displayMetrics
         prefs.getString(key(), null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 && !moved }?.let { (sx, sy) ->
-            params.x = sx.coerceIn(0, dm.widthPixels - 100); params.y = sy.coerceIn(0, dm.heightPixels - 100); moved = true
+            params.x = sx.coerceIn(0, (dm.widthPixels - 300).coerceAtLeast(0)); params.y = sy.coerceIn(0, (dm.heightPixels - 200).coerceAtLeast(0)); moved = true
         }
         if (!moved) {
             params.y = if (DashRepository.state.value.onGoogleTrip) context.resources.displayMetrics.heightPixels / 3 else 24
@@ -107,6 +107,10 @@ class TurnOverlay(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) onTap(v, e) else {
                     moved = true
+                    val dm = context.resources.displayMetrics
+                    params.x = params.x.coerceIn(0, (dm.widthPixels - v.width).coerceAtLeast(0))
+                    params.y = params.y.coerceIn(0, (dm.heightPixels - v.height).coerceAtLeast(0))
+                    runCatching { wm.updateViewLayout(v, params) }
                     prefs.edit().putString(key(), "${params.x},${params.y}").apply()
                 }
             }

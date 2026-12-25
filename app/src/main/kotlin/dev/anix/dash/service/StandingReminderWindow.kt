@@ -78,7 +78,7 @@ class StandingReminderWindow(private val context: Context) {
             y = context.resources.displayMetrics.heightPixels * 36 / 100
             val dm = context.resources.displayMetrics
             prefs.getString(key(), null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { (sx, sy) ->
-                x = sx.coerceIn(0, dm.widthPixels - 100); y = sy.coerceIn(0, dm.heightPixels - 100)
+                x = sx.coerceIn(0, (dm.widthPixels - 300).coerceAtLeast(0)); y = sy.coerceIn(0, (dm.heightPixels - 200).coerceAtLeast(0))
             }
         }
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
@@ -90,7 +90,14 @@ class StandingReminderWindow(private val context: Context) {
                     params.y = startY + (e.rawY - downY).toInt()
                     runCatching { wm.updateViewLayout(v, params) }
                 }
-                MotionEvent.ACTION_UP -> prefs.edit().putString(key(), "${params.x},${params.y}").apply()
+                MotionEvent.ACTION_UP -> {
+                    // Keep it fully on screen, so a fling can't lose it.
+                    val dm = context.resources.displayMetrics
+                    params.x = params.x.coerceIn(0, (dm.widthPixels - v.width).coerceAtLeast(0))
+                    params.y = params.y.coerceIn(0, (dm.heightPixels - v.height).coerceAtLeast(0))
+                    runCatching { wm.updateViewLayout(v, params) }
+                    prefs.edit().putString(key(), "${params.x},${params.y}").apply()
+                }
             }
             true
         }

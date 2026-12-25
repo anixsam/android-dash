@@ -94,6 +94,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
     private var freshConnectTried = false
     private var ancsSubscribedAt = 0L
+    private var ancsSubscribedWall = 0L
     /** Hashes of recently shown notifications, kept across restarts: on reconnect the iPhone re-sends its latest one as new. */
     private val shownBefore: ArrayDeque<String> by lazy {
         ArrayDeque(prefs.getString(KEY_SHOWN, null).orEmpty().split(',').filter { it.isNotBlank() })
@@ -397,7 +398,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             controlPoint = ancs.getCharacteristic(Ancs.CONTROL_POINT)
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
-            ancsSubscribedAt = SystemClock.elapsedRealtime()
+            ancsSubscribedAt = SystemClock.elapsedRealtime(); ancsSubscribedWall = System.currentTimeMillis()
             subscribe(gatt, ancs.getCharacteristic(Ancs.NOTIFICATION_SOURCE))
             log("Notifications: subscribed. New phone notifications will show here.")
         }
@@ -753,8 +754,13 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (lastShown.size > 500) lastShown.remove(lastShown.keys.first())
         // Already shown before the link (or the dash) restarted: list it quietly, no bubble.
         val sig = "${n.appId}\u0000$key".hashCode().toString(36)
+        // A replay keeps its old date; the same place sent again gets a new one.
+        val postedAt = runCatching {
+            java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", java.util.Locale.US).parse(n.date)?.time
+        }.getOrNull()
         val replayed = !e.preExisting && sig in shownBefore &&
-            SystemClock.elapsedRealtime() - ancsSubscribedAt < REPLAY_WINDOW_MS
+            SystemClock.elapsedRealtime() - ancsSubscribedAt < REPLAY_WINDOW_MS &&
+            postedAt != null && postedAt < ancsSubscribedWall - 5_000
         if (sig !in shownBefore) {
             shownBefore.addLast(sig)
             while (shownBefore.size > 100) shownBefore.removeFirst()

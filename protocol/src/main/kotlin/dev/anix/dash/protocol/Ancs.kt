@@ -90,6 +90,7 @@ object AncsCommands {
         NotificationAttr.TITLE,
         NotificationAttr.SUBTITLE,
         NotificationAttr.MESSAGE,
+        NotificationAttr.DATE,
         NotificationAttr.POSITIVE_ACTION_LABEL,
         NotificationAttr.NEGATIVE_ACTION_LABEL,
     )
@@ -131,6 +132,8 @@ sealed interface AncsReply {
         val title get() = attrs[NotificationAttr.TITLE].orEmpty()
         val subtitle get() = attrs[NotificationAttr.SUBTITLE].orEmpty()
         val message get() = attrs[NotificationAttr.MESSAGE].orEmpty()
+        /** When the iPhone posted it, as "yyyyMMdd'T'HHmmSS" in the phone's local time; blank if not sent. */
+        val date get() = attrs[NotificationAttr.DATE].orEmpty()
     }
 
     data class App(val appId: String, val displayName: String) : AncsReply
