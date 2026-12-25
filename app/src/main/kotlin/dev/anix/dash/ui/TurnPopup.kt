@@ -3,13 +3,16 @@ package dev.anix.dash.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothDisabled
+import dev.anix.dash.state.LinkStatus
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,13 +72,7 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, overspeed: Boo
 
 /** Over Google Maps: speed and a tap target back to the dash (the overlay opens it on tap). */
 @Composable
-fun BackToDashChip(
-    speedKmh: Int?,
-    overspeed: Boolean,
-    modifier: Modifier = Modifier,
-    phoneLinked: Boolean = false,
-    phoneBattery: Int? = null,
-) {
+fun BackToDashChip(speedKmh: Int?, overspeed: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(if (overspeed) DashColors.Decline else DashColors.PanelDeep)
             .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
@@ -84,14 +81,39 @@ fun BackToDashChip(
     ) {
         Text(speedKmh?.toString() ?: "–", style = numberText(30.sp, if (overspeed) Color.White else DashColors.Accent))
         Text("km/h", style = dashText(14.sp, color = if (overspeed) Color.White else DashColors.TextQuiet))
-        // The iPhone: green dot while linked, red when the link is down, plus its battery.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (phoneLinked) DashColors.Accept else DashColors.DeclineHi))
-            Text(
-                if (phoneLinked) phoneBattery?.let { "$it%" } ?: "Phone" else "No phone",
-                style = dashText(15.sp, FontWeight.SemiBold, if (overspeed) Color.White else DashColors.Text),
-            )
-        }
         Text("Dash ›", style = dashText(17.sp, FontWeight.Bold, if (overspeed) Color.White else DashColors.Text))
     }
+}
+
+/**
+ * The iPhone's link and battery as a small pill: Bluetooth icon (blue while linked) and
+ * the battery, red at 15 % or less; "No phone" or "Bluetooth off" when not linked.
+ */
+@Composable
+fun PhoneStatusPill(link: LinkStatus, battery: Int?, modifier: Modifier = Modifier) {
+    val linked = link == LinkStatus.CONNECTED
+    Row(
+        modifier.clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
+            .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            if (link == LinkStatus.BLUETOOTH_OFF) Icons.Rounded.BluetoothDisabled else Icons.Rounded.Bluetooth,
+            contentDescription = null, tint = if (linked) Color(0xFF5AA2FF) else DashColors.TextFaint, modifier = Modifier.size(20.dp),
+        )
+        Text(
+            phoneStatusText(link, battery),
+            style = dashText(17.sp, FontWeight.SemiBold, if (linked && battery != null && battery <= 15) Color(0xFFFF6B5A) else DashColors.Text),
+        )
+    }
+}
+
+/** "53%" while linked (no word "Phone"), otherwise what's wrong. */
+fun phoneStatusText(link: LinkStatus, battery: Int?) = when (link) {
+    LinkStatus.CONNECTED -> battery?.let { "$it%" } ?: "On"
+    LinkStatus.PAIRING -> "Pairing…"
+    LinkStatus.CONNECTING -> "Connecting…"
+    LinkStatus.WAITING_FOR_PHONE -> "No phone"
+    LinkStatus.BLUETOOTH_OFF -> "Bluetooth off"
 }

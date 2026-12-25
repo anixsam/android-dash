@@ -40,6 +40,7 @@ class DashService : LifecycleService() {
     private lateinit var overlay: TurnOverlay
     private lateinit var callOverlay: CallWindow
     private lateinit var messageOverlay: MessageWindow
+    private lateinit var phoneOverlay: PhoneStatusWindow
     private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
@@ -66,6 +67,11 @@ class DashService : LifecycleService() {
         lifecycleScope.launch {
             DashRepository.state.map { it.toasts.isNotEmpty() && !it.ringing && !it.appVisible }
                 .distinctUntilChanged().collect(messageOverlay::update)
+        }
+        // The iPhone's link and battery float over every other app.
+        phoneOverlay = PhoneStatusWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { !it.appVisible }.distinctUntilChanged().collect(phoneOverlay::update)
         }
         handler.post { link.start(); speed.start() }
         // Riding mode and the overspeed alert.
@@ -110,6 +116,7 @@ class DashService : LifecycleService() {
         overlay.release()
         callOverlay.release()
         messageOverlay.release()
+        phoneOverlay.release()
         rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
