@@ -84,6 +84,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private val appNames = HashMap<String, String>()
     private var shownCount = 0
     private var discoveryRetries = 0
+    /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
+    private var freshConnectTried = false
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
@@ -341,6 +343,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         }
     }
 
+    /** Asks Android to drop its cached service list for [gatt] (hidden API; best effort). */
+    private fun refreshCache(gatt: BluetoothGatt) {
+        runCatching { gatt.javaClass.getMethod("refresh").invoke(gatt) }
+    }
+
     private fun setUp(gatt: BluetoothGatt) {
         discoveryRetries = 0
         queue.enqueue("request MTU") { gatt.requestMtu(247) }
@@ -356,12 +363,25 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (ancs == null && discoveryRetries < DISCOVERY_RETRIES) {
             discoveryRetries++
             log("No ANCS yet; looking again ($discoveryRetries/$DISCOVERY_RETRIES)")
-            handler.postDelayed({ if (client == gatt) queue.enqueue("discover services") { gatt.discoverServices() } }, DISCOVERY_RETRY_MS)
+            handler.postDelayed({
+                if (client == gatt) queue.enqueue("discover services") { refreshCache(gatt); gatt.discoverServices() }
+            }, DISCOVERY_RETRY_MS)
+            return
+        }
+        // Still nothing: Android may keep handing back a stale cached list. A fresh connection
+        // (what an app restart does) has fixed it every time, so try that once.
+        if (ancs == null && !freshConnectTried) {
+            freshConnectTried = true
+            log("No ANCS after retries: reconnecting fresh")
+            val device = gatt.device
+            closeClient()
+            connectClient(device, autoConnect = false)
             return
         }
         if (ancs == null) {
             log("No ANCS on the phone. Check Settings › Bluetooth › (i) › Share System Notifications.")
         } else {
+            freshConnectTried = false
             controlPoint = ancs.getCharacteristic(Ancs.CONTROL_POINT)
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
@@ -733,7 +753,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         val hasLocation = LocationLinks.hasLocation(text)
         // Any location when auto-start is on: route there without a tap, after a short Cancel
         // window. A plain link from the Shortcut gets the bubble like any other message.
-        val auto = DashRepository.state.value.autoRoute && !isData
+        val auto = DashRepository.state.value.autoRoute && !isData && !fromShortcuts
         if (hasLocation && auto && !e.preExisting) {
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
