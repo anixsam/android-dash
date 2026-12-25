@@ -109,7 +109,9 @@ class DashNav(
 fun DashScreen(state: DashState, nav: DashNav, modifier: Modifier = Modifier) {
     // Big map: the music card and tiles step aside and the map takes their room. It turns
     // on by itself when a route starts; the corner button switches it either way.
-    val routing = state.route != null || state.nav != null || state.googleTrip != null
+    // Only a trip started from the dash counts: Maps' own guidance turning up (as it does
+    // right after a restart) must not grow the map.
+    val routing = state.route != null || state.googleTrip != null
     // The app always opens with the small map; only a route starting or ending later switches it.
     var bigMap by rememberSaveable { mutableStateOf(false) }
     var lastRouting by rememberSaveable { mutableStateOf(routing) }
