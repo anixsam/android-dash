@@ -80,7 +80,10 @@ class TurnOverlay(private val context: Context) {
                             LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
                             val pattern = if (s.clock24) "HH:mm" else "h:mm a"
                             ExpandedDashChip(s, SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)))
-                        } else BackToDashChip(s.speedKmh, s.overspeed)
+                        } else BackToDashChip(
+                            s.speedKmh, s.overspeed,
+                            phoneLinked = s.link == LinkStatus.CONNECTED, phoneBattery = s.phoneBattery,
+                        )
                     }
                     else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh, s.overspeed) }
                 }
