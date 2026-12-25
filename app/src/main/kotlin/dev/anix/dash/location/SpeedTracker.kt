@@ -5,6 +5,7 @@ import android.content.Context
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Handler
 import android.os.Looper
 import dev.anix.dash.protocol.LatLon
 import dev.anix.dash.state.DashRepository
@@ -15,6 +16,7 @@ import kotlin.math.roundToInt
 class SpeedTracker(context: Context, private val looper: Looper) : LocationListener {
     private val lm = context.getSystemService(LocationManager::class.java)
     private val prefs = context.getSharedPreferences("location", Context.MODE_PRIVATE)
+    private val handler = Handler(looper)
     private val recent = ArrayDeque<Float>()
     private var savedAtMs = 0L
 
@@ -25,13 +27,25 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
             DashRepository.update { it.copy(position = it.position ?: here) }
         }
         if (lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) {
-            DashRepository.log("GPS is off: speed unavailable")
-            return
+            DashRepository.log("Location is off: speed shows once it's turned on")
         }
-        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, this, looper)
+        // Subscribing works while location is off too; fixes start when it's turned on.
+        runCatching { lm?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, this, looper) }
+            .onFailure { DashRepository.log("GPS unavailable: $it") }
     }
 
-    fun stop() = lm?.removeUpdates(this)
+    fun stop() {
+        handler.removeCallbacks(signalLost)
+        lm?.removeUpdates(this)
+    }
+
+    /** Android just goes quiet when the signal drops (tunnel, basement): blank the speed rather than freeze it. */
+    private val signalLost = Runnable { clearSpeed() }
+
+    private fun clearSpeed() {
+        recent.clear()
+        DashRepository.update { it.copy(speedKmh = null) }
+    }
 
     private fun lastKnown(): LatLon? {
         val fresh = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
@@ -44,6 +58,8 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
     }
 
     override fun onLocationChanged(location: Location) {
+        handler.removeCallbacks(signalLost)
+        handler.postDelayed(signalLost, STALE_MS)
         val here = LatLon(location.latitude, location.longitude)
         DashRepository.update { it.copy(position = here) }
         val now = System.currentTimeMillis()
@@ -54,8 +70,7 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
         val usable = location.hasSpeed() &&
             (!location.hasSpeedAccuracy() || location.speedAccuracyMetersPerSecond < MAX_SPEED_ERROR_MS)
         if (!usable) {
-            recent.clear()
-            DashRepository.update { it.copy(speedKmh = null) }
+            clearSpeed()
             return
         }
         recent.addLast(location.speed * 3.6f)
@@ -70,10 +85,14 @@ class SpeedTracker(context: Context, private val looper: Looper) : LocationListe
     }
 
     override fun onProviderDisabled(provider: String) {
-        DashRepository.update { it.copy(speedKmh = null) }
+        handler.removeCallbacks(signalLost)
+        clearSpeed()
     }
 
     override fun onProviderEnabled(provider: String) = Unit
 
-    private companion object { const val MAX_SPEED_ERROR_MS = 2.5f }
+    private companion object {
+        const val MAX_SPEED_ERROR_MS = 2.5f
+        const val STALE_MS = 4_000L
+    }
 }

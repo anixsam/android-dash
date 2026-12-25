@@ -13,15 +13,24 @@ import dev.anix.dash.protocol.RideWatch
 import dev.anix.dash.state.DashRepository
 
 /**
- * "Take the dash phone off the holder": fires once at the end of a ride (bike power off,
- * the pocket phone walking away, a long stop, or arrival). Sounds, vibrates and brings the
+ * "Take the dash phone off the holder": fires once per stop at the end of a ride (bike power
+ * off, the pocket phone walking away, a long stop, or arrival), never while moving. Sounds, vibrates and brings the
  * dash to the front with a big card.
  */
 object HolderReminder {
     val watch = RideWatch()
     private val main = Handler(Looper.getMainLooper())
 
-    fun check(context: Context, reason: RideWatch.Reason?) {
+    /** Call every couple of seconds: decides if a reminder is due, and takes the card away once riding again. */
+    fun tick(context: Context, kmh: Int?) {
+        val reason = watch.onSpeed(System.currentTimeMillis(), kmh)
+        if (watch.moving && DashRepository.state.value.holderReminder != null) {
+            DashRepository.update { it.copy(holderReminder = null) }
+        }
+        remind(context, reason)
+    }
+
+    private fun remind(context: Context, reason: RideWatch.Reason?) {
         reason ?: return
         val s = DashRepository.state.value
         if (!s.holderReminderOn) return

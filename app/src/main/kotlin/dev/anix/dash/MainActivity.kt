@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.anix.dash.protocol.Sun
 import dev.anix.dash.service.DashService
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.ui.CallOverlay
@@ -146,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 // The setup screen has no map: float the turn card over it while routing.
                 val turn = state.nav
                 if (turn != null && state.route != null && (needsSetup || showSetup)) {
-                    TurnPopup(turn, state.route?.destination?.name, state.speedKmh,
+                    TurnPopup(turn, state.route?.destination?.name, state.speedKmh, state.overspeed,
                         Modifier.align(Alignment.BottomEnd).padding(16.dp))
                 }
 
@@ -163,7 +164,7 @@ class MainActivity : ComponentActivity() {
                         )),
                     )
                 } else if (state.toasts.isNotEmpty() && !showInbox) {
-                    NotificationBubbles(state.toasts, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                    NotificationBubbles(state.toasts, state.rideLock, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
             }
         }
@@ -247,8 +248,8 @@ class MainActivity : ComponentActivity() {
                 listening, if (listening) null else "Open",
             ) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, required = false),
             Check(SetupStep(
-                "Turn card over other apps",
-                "While a route runs, the next turn floats over any app you open.",
+                "Calls and turns over other apps",
+                "Incoming calls and the next turn float over Google Maps or any app you open.",
                 Settings.canDrawOverlays(this), if (Settings.canDrawOverlays(this)) null else "Allow",
             ) {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -340,7 +341,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // -----------------------------------------------------------------------
-    // Screen: on and bright while on bike power, dimmer when hot
+    // Screen: on while on bike power, bright by day, dimmer after dark or when hot
     // -----------------------------------------------------------------------
 
     private fun watchPowerAndHeat() {
@@ -349,9 +350,12 @@ class MainActivity : ComponentActivity() {
                 DashRepository.state.collect { s ->
                     if (s.usbPower) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    // On bike power: full by day, dimmed after dark (the sun's height where we are).
+                    val here = s.position
+                    val level = if (s.dimAtNight && here != null) Sun.brightness(Sun.elevationDeg(here, System.currentTimeMillis())) else 1f
                     val brightness = when {
-                        s.batteryTempC >= HOT_C -> 0.6f
-                        s.usbPower -> 1f
+                        s.batteryTempC >= HOT_C -> minOf(0.6f, level)
+                        s.usbPower -> level
                         else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     }
                     if (window.attributes.screenBrightness != brightness) {

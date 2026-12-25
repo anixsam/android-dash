@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.anix.dash.settings.AppSettings
@@ -83,14 +84,33 @@ private fun DisplayCard(state: DashState) {
             Text("Display and routing", style = dashText(20.sp, FontWeight.Bold))
             Choice("Theme", listOf("Dark", "Light"), if (state.lightTheme) 1 else 0) { AppSettings.setLight(it == 1) }
             Choice("Clock", listOf("12-hour", "24-hour"), if (state.clock24) 1 else 0) { AppSettings.setClock24(it == 1) }
+            Choice("Dim after dark", listOf("Off", "On"), if (state.dimAtNight) 1 else 0) { AppSettings.setDimAtNight(it == 1) }
+            Choice("Riding mode (hides message text, locks typing)", listOf("Off", "On"), if (state.ridingModeOn) 1 else 0) { AppSettings.setRidingMode(it == 1) }
+            Choice("Overspeed alert", listOf("Off", "On"), if (state.overspeedOn) 1 else 0) { AppSettings.setOverspeed(it == 1) }
+            if (state.overspeedOn) LimitRow(state.speedLimitKmh)
             Choice("Holder reminder", listOf("Off", "On"), if (state.holderReminderOn) 1 else 0) { AppSettings.setHolderReminder(it == 1) }
             Choice("Navigate with", NavApp.entries.map { it.label }, state.navigateWith.ordinal) {
                 DashRepository.nav?.setNavApp(NavApp.entries[it])
+            }
+            if (state.navigateWith == NavApp.GOOGLE) {
+                Choice("Dash's own route line (can differ from Google's)", listOf("Hide", "Show"), if (state.showRouteLine) 1 else 0) {
+                    AppSettings.setShowRouteLine(it == 1)
+                }
             }
             Choice("Route for", TravelMode.entries.map { it.label }, state.travelMode.ordinal) {
                 DashRepository.nav?.setTravelMode(TravelMode.entries[it])
             }
         }
+    }
+}
+
+/** The overspeed limit, in steps of 5 km/h. */
+@Composable
+private fun LimitRow(limit: Int) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button("– 5") { AppSettings.setSpeedLimit(limit - 5) }
+        Text("Alert above $limit km/h", style = dashText(18.sp, FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Button("+ 5") { AppSettings.setSpeedLimit(limit + 5) }
     }
 }
 

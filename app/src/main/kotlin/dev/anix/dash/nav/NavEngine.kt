@@ -30,6 +30,7 @@ import dev.anix.dash.state.ShareMode
 import dev.anix.dash.state.TravelMode
 import dev.anix.dash.state.NavApp
 import dev.anix.dash.service.HolderReminder
+import dev.anix.dash.maps.MapsNotificationListener
 import dev.anix.dash.protocol.LineMatch
 import dev.anix.dash.state.GoogleTrip
 import kotlinx.coroutines.CoroutineScope
@@ -289,7 +290,7 @@ class NavEngine(private val context: Context) : NavActions {
      * it shows Google's own turns, distances and ETA, read from Maps' navigation notification.
      */
     private fun startGoogle(place: Place, stops: List<Place>) {
-        stopNavigation()
+        clearNavigation()
         val mode = when (DashRepository.state.value.travelMode) {
             TravelMode.CAR -> "driving"
             TravelMode.BIKE -> "two-wheeler"
@@ -308,11 +309,11 @@ class NavEngine(private val context: Context) : NavActions {
             DashRepository.update { it.copy(routeError = "Google Maps isn't installed on this phone.") }
             return
         }
-        DashRepository.update { it.copy(googleTrip = GoogleTrip(place, stops, System.currentTimeMillis()), routeError = null) }
-        // Our own line for the map, shown only if it matches Google's distance (checked when
+        DashRepository.update { it.copy(googleTrip = GoogleTrip(place, stops, System.currentTimeMillis()), googleStopped = false, routeError = null) }
+        // Optional (off by default): our own line for the map, shown only if it matches Google's distance (checked when
         // Google's first navigation notification arrives) and only while we stay on it.
         val from = DashRepository.state.value.position
-        if (from != null) routeJob = scope.launch {
+        if (from != null && DashRepository.state.value.showRouteLine) routeJob = scope.launch {
             val (r, _, _) = findRoute(listOf(from) + stops.map { it.location } + place.location, stops)
             if (r != null) DashRepository.update { s ->
                 s.copy(googleTrip = s.googleTrip?.takeIf { it.destination == place }?.copy(line = r.points, lineM = r.distanceM))
@@ -356,10 +357,34 @@ class NavEngine(private val context: Context) : NavActions {
         DashRepository.log(if (stop) "Reached stop $name" else "Arrived at $name")
         DashRepository.notifyLocal(if (stop) "Stop reached" else "You have arrived", name)
         if (speak) voice.say("Stop reached: $name")
-        if (!stop) HolderReminder.check(context, HolderReminder.watch.onArrived())
+        if (!stop) HolderReminder.watch.onArrived(System.currentTimeMillis())
     }
 
     override fun stopNavigation() {
+        val google = DashRepository.state.value.googleTrip != null
+        clearNavigation()
+        if (google) scope.launch { stopGoogle() }
+    }
+
+    /** Ends Google Maps' own navigation too, or says so when that didn't work. */
+    private suspend fun stopGoogle() {
+        val problem = when (MapsNotificationListener.isNavigating()) {
+            false -> null
+            null -> "Stop Google Maps too: open it and tap ✕. With notification access the dash can do that for you."
+            true -> {
+                // Until Google's notification goes away, keep its turns off the dash.
+                DashRepository.update { it.copy(googleStopped = true, nav = null, navIcon = null) }
+                val pressed = MapsNotificationListener.exitNavigation()
+                DashRepository.log(if (pressed) "Asked Google Maps to exit navigation" else "No exit button on Google Maps' notification")
+                if (pressed) delay(GOOGLE_EXIT_MS)
+                if (MapsNotificationListener.isNavigating() == true) "Google Maps is still navigating. Open it and tap ✕ to stop it." else null
+            }
+        }
+        // A new trip may have started meanwhile.
+        if (problem != null) DashRepository.update { if (it.googleTrip != null || it.route != null) it else it.copy(routeError = problem) }
+    }
+
+    private fun clearNavigation() {
         DashRepository.update { it.copy(googleTrip = null) }
         routeJob?.cancel()
         guidance = null
@@ -553,6 +578,7 @@ class NavEngine(private val context: Context) : NavActions {
         const val KEY_MODE = "travel_mode"
         const val KEY_NAV_APP = "nav_app"
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        const val GOOGLE_EXIT_MS = 3_000L
         const val ARRIVED_M = 50.0
         const val OFF_LINE_M = 150.0
         const val OFF_ROUTE_M = 60.0

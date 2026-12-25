@@ -648,7 +648,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         val text = "${n.title}\n${n.subtitle}\n${n.message}"
         // A route sent as data ({"rd":1,…}) by the Shortcut: act on it, never show it, and
         // clear it on the phone so it doesn't pile up there.
-        if (RideData.isData(text)) {
+        // From any other app it's just a message: anyone could type that into a chat.
+        val isData = RideData.isData(text)
+        val fromShortcuts = RideData.isTrustedSender(n.appId)
+        if (isData && !fromShortcuts) log("Route data from ${n.appId}, not Shortcuts: shown as a message")
+        if (isData && fromShortcuts) {
             if (e.hasNegativeAction) write(client, controlPoint, AncsCommands.performAction(n.uid, Ancs.ACTION_NEGATIVE), "clear data ${n.uid}")
             if (e.preExisting) return
             val msg = RideData.find(text)
@@ -664,7 +668,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         val hasLocation = LocationLinks.hasLocation(text)
         // A place sent with the "Send to Ride Dash" shortcut, or any location when auto-start
         // is on: route there without a tap, after a short Cancel window.
-        val auto = n.appId == SHORTCUTS || DashRepository.state.value.autoRoute
+        val auto = fromShortcuts || (DashRepository.state.value.autoRoute && !isData)
         if (hasLocation && auto && !e.preExisting) {
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
@@ -745,7 +749,6 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         private val DASH_SERVICE: UUID = UUID.fromString("6D61D7A0-6C1A-4B5E-9B7E-2D0F5A11DA5E")
         private val DASH_INFO: UUID = UUID.fromString("6D61D7A1-6C1A-4B5E-9B7E-2D0F5A11DA5E")
         private const val KEY_PHONE = "iphone_address"
-        private const val SHORTCUTS = "com.apple.shortcuts"
         private const val KEY_RENAMED = "bt_renamed"
         private const val KEY_RECENT = "recent_phones"
         private const val MAX_RECENT = 6
