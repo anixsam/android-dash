@@ -95,10 +95,6 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private var freshConnectTried = false
     private var ancsSubscribedAt = 0L
     private var ancsSubscribedWall = 0L
-    /** Hashes of recently shown notifications, kept across restarts: on reconnect the iPhone re-sends its latest one as new. */
-    private val shownBefore: ArrayDeque<String> by lazy {
-        ArrayDeque(prefs.getString(KEY_SHOWN, null).orEmpty().split(',').filter { it.isNotBlank() })
-    }
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
@@ -752,22 +748,15 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (lastShown[n.uid] == key) return
         lastShown[n.uid] = key
         if (lastShown.size > 500) lastShown.remove(lastShown.keys.first())
-        // Already shown before the link (or the dash) restarted: list it quietly, no bubble.
-        val sig = "${n.appId}\u0000$key".hashCode().toString(36)
-        // A replay keeps its old date; the same place sent again gets a new one.
+        // The iPhone sometimes re-sends its whole tray as new right after connecting. Anything
+        // posted well before the link came up is old: list it quietly, never pop it up or route.
+        // A blank date counts as new. The same place sent again gets a fresh date, so it shows.
         val postedAt = runCatching {
             java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", java.util.Locale.US).parse(n.date)?.time
         }.getOrNull()
-        val replayed = !e.preExisting && sig in shownBefore &&
-            SystemClock.elapsedRealtime() - ancsSubscribedAt < REPLAY_WINDOW_MS &&
-            postedAt != null && postedAt < ancsSubscribedWall - 5_000
-        if (sig !in shownBefore) {
-            shownBefore.addLast(sig)
-            while (shownBefore.size > 100) shownBefore.removeFirst()
-            prefs.edit().putString(KEY_SHOWN, shownBefore.joinToString(",")).apply()
-        }
+        val replayed = !e.preExisting && postedAt != null && postedAt < ancsSubscribedWall - OLD_MARGIN_MS
         val quiet = e.preExisting || replayed
-        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}${if (replayed) " (shown before, listed quietly)" else ""}") // never the text
+        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}${if (replayed) " (old, listed quietly)" else ""}") // never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
@@ -909,8 +898,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         private const val KEY_PHONE = "iphone_address"
         private const val KEY_RENAMED = "bt_renamed"
         private const val KEY_RECENT = "recent_phones"
-        private const val KEY_SHOWN = "shown_notifications"
-        private const val REPLAY_WINDOW_MS = 30_000L
+        private const val OLD_MARGIN_MS = 60_000L
         private const val MAX_RECENT = 6
         const val DEVICE_NAME = "Ride Dash"
         private const val ANCS_TIMEOUT_MS = 3_000L
