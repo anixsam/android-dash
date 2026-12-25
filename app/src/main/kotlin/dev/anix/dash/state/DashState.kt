@@ -50,6 +50,8 @@ data class ToastInfo(
     val clearLabel: String,
     /** The notification's full text when it holds a map link or coordinates (offers Go). */
     val shareText: String? = null,
+    /** The first web or geo: link in the notification, for "Open" / "Google Maps". */
+    val link: String? = null,
 ) {
     val hasLocation get() = shareText != null
     /** The dash's own note (arrived, stop reached), not a message from the phone. */

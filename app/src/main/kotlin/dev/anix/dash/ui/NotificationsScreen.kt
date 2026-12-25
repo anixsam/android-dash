@@ -1,5 +1,6 @@
 package dev.anix.dash.ui
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -92,6 +93,7 @@ fun NotificationsScreen(state: DashState, onBack: () -> Unit) {
 private fun Card(item: InboxItem, now: Long, rideLock: Boolean) {
     val t = item.toast
     val message = shownMessage(t, rideLock)
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     Row(
@@ -127,6 +129,11 @@ private fun Card(item: InboxItem, now: Long, rideLock: Boolean) {
             if (message.isNotEmpty()) Text(message, style = dashText(17.sp, FontWeight.Medium, DashColors.TextQuiet), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (t.hasLocation) Chip("Go", accent = true) { goTo(t) }
+        // Look at a place, or open any other link, on the dash phone; not while riding.
+        if (!rideLock) {
+            if (t.hasLocation) Chip("Maps") { openLink(context, t, inMaps = true) }
+            else if (t.link != null) Chip("Open") { openLink(context, t, inMaps = false) }
+        }
         if (t.canClear && !item.stale) Chip(t.clearLabel) { DashRepository.actions?.clearNotification(t.uid) }
     }
 }

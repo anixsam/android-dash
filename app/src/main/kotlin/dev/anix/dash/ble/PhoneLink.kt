@@ -686,6 +686,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 canClear = e.hasNegativeAction,
                 clearLabel = n.attrs[NotificationAttr.NEGATIVE_ACTION_LABEL].orEmpty().ifBlank { "Clear" },
                 shareText = text.takeIf { hasLocation },
+                link = LocationLinks.firstLink(text),
             )
         )
     }

@@ -165,7 +165,11 @@ no live traffic, so they won't match Google Maps exactly.
 - **Simple version**: one action, *Show Notification* with the Shortcut Input. The
   place shows as a normal notification and still starts the route.
 - **From a chat**: a WhatsApp or Messages notification with a map link gets a
-  **Go** button on its bubble that starts the route at once. Turn on *Start routes
+  **Go** button on its bubble that starts the route at once. Tap the bubble to open it:
+  **Google Maps** shows the place in Google Maps on the dash phone without starting a
+  route; a message with any other link gets **Open**, which opens it on the dash phone
+  (browser, YouTube…). The notification list has the same buttons (Maps / Open). They're
+  hidden while riding. Turn on *Start routes
   from messages* on the setup screen to start them without a tap (6-second Cancel window).
 
 ### Phones

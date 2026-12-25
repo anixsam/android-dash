@@ -17,6 +17,11 @@ object LocationLinks {
 
     fun shortLink(text: String): String? = short.find(text)?.value
 
+    /** The first web or `geo:` link in [text], trimmed of trailing punctuation, or null. */
+    fun firstLink(text: String): String? = url.find(text)?.value?.trimEnd('.', ',')?.let { u ->
+        if (u.endsWith(")") && '(' !in u) u.dropLast(1) else u
+    }
+
     /** True when [text] holds anything this parser could use, including a short link. */
     fun hasLocation(text: String): Boolean = find(text) != null || shortLink(text) != null
 
