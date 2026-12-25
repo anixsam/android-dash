@@ -22,6 +22,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.os.ParcelUuid
 import androidx.core.content.IntentCompat
 import dev.anix.dash.protocol.Ams
@@ -92,6 +93,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private val lastShown = LinkedHashMap<Long, String>()
     /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
     private var freshConnectTried = false
+    private var ancsSubscribedAt = 0L
+    /** Hashes of recently shown notifications, kept across restarts: on reconnect the iPhone re-sends its latest one as new. */
+    private val shownBefore: ArrayDeque<String> by lazy {
+        ArrayDeque(prefs.getString(KEY_SHOWN, null).orEmpty().split(',').filter { it.isNotBlank() })
+    }
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
@@ -391,6 +397,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             controlPoint = ancs.getCharacteristic(Ancs.CONTROL_POINT)
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
+            ancsSubscribedAt = SystemClock.elapsedRealtime()
             subscribe(gatt, ancs.getCharacteristic(Ancs.NOTIFICATION_SOURCE))
             log("Notifications: subscribed. New phone notifications will show here.")
         }
@@ -744,7 +751,17 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (lastShown[n.uid] == key) return
         lastShown[n.uid] = key
         if (lastShown.size > 500) lastShown.remove(lastShown.keys.first())
-        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}") // never the text
+        // Already shown before the link (or the dash) restarted: list it quietly, no bubble.
+        val sig = "${n.appId}\u0000$key".hashCode().toString(36)
+        val replayed = !e.preExisting && sig in shownBefore &&
+            SystemClock.elapsedRealtime() - ancsSubscribedAt < REPLAY_WINDOW_MS
+        if (sig !in shownBefore) {
+            shownBefore.addLast(sig)
+            while (shownBefore.size > 100) shownBefore.removeFirst()
+            prefs.edit().putString(KEY_SHOWN, shownBefore.joinToString(",")).apply()
+        }
+        val quiet = e.preExisting || replayed
+        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}${if (replayed) " (shown before, listed quietly)" else ""}") // never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
@@ -759,7 +776,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (isData && !fromShortcuts) log("Route data from ${n.appId}, not Shortcuts: shown as a message")
         if (isData && fromShortcuts) {
             if (e.hasNegativeAction) write(client, controlPoint, AncsCommands.performAction(n.uid, Ancs.ACTION_NEGATIVE), "clear data ${n.uid}")
-            if (e.preExisting) return
+            if (quiet) return
             val msg = RideData.find(text)
             log("Ride Dash data (${n.message.length} chars): ${if (msg == null) "unreadable, trying it as a link" else "ok"}")
             // "go":true starts at once and "go":false opens the map, as the sender asked.
@@ -790,11 +807,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         // Any location when auto-start is on: route there without a tap, after a short Cancel
         // window. A plain link from the Shortcut gets the bubble like any other message.
         val auto = DashRepository.state.value.autoRoute && !isData && !fromShortcuts
-        if (hasLocation && auto && !e.preExisting) {
+        if (hasLocation && auto && !quiet) {
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
         }
-        val post: (ToastInfo) -> Unit = if (e.preExisting) DashRepository::addQuiet else DashRepository::pushToast
+        val post: (ToastInfo) -> Unit = if (quiet) DashRepository::addQuiet else DashRepository::pushToast
         post(
             ToastInfo(
                 uid = n.uid,
@@ -886,6 +903,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         private const val KEY_PHONE = "iphone_address"
         private const val KEY_RENAMED = "bt_renamed"
         private const val KEY_RECENT = "recent_phones"
+        private const val KEY_SHOWN = "shown_notifications"
+        private const val REPLAY_WINDOW_MS = 30_000L
         private const val MAX_RECENT = 6
         const val DEVICE_NAME = "Ride Dash"
         private const val ANCS_TIMEOUT_MS = 3_000L

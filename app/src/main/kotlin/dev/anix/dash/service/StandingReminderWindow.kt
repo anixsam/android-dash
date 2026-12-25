@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,13 +32,16 @@ import dev.anix.dash.ui.theme.DashColors
 
 /**
  * "Don't forget to remove phone" as its own small float over Google Maps for the whole trip
- * (while Holder reminder is on), on the left edge about halfway down, clear of Maps' turn banner. It ignores touches,
- * so Maps underneath keeps working. Needs "Display over other apps".
+ * (while Holder reminder is on), on the left edge about halfway down, clear of Maps' turn banner. Drag it to
+ * move it; it keeps that spot, even after a restart. Needs "Display over other apps".
  */
 class StandingReminderWindow(private val context: Context) {
     private val wm = context.getSystemService(WindowManager::class.java)!!
     private var view: ComposeView? = null
     private var owner: OverlayOwner? = null
+    /** Where the rider dragged it, kept per orientation across restarts. */
+    private val prefs = context.getSharedPreferences("floats", Context.MODE_PRIVATE)
+    private fun key() = "remove_phone_" + if (context.resources.displayMetrics.run { widthPixels > heightPixels }) "land" else "port"
 
     /** Call on the main thread whenever the state changes. */
     fun update(show: Boolean) {
@@ -65,13 +69,30 @@ class StandingReminderWindow(private val context: Context) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 12
             // Just below Maps' turn banner and its "Then" strip, above its speed circle.
-            y = context.resources.displayMetrics.heightPixels * 46 / 100
+            y = context.resources.displayMetrics.heightPixels * 36 / 100
+            val dm = context.resources.displayMetrics
+            prefs.getString(key(), null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { (sx, sy) ->
+                x = sx.coerceIn(0, dm.widthPixels - 100); y = sy.coerceIn(0, dm.heightPixels - 100)
+            }
+        }
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (e.rawX - downX).toInt()
+                    params.y = startY + (e.rawY - downY).toInt()
+                    runCatching { wm.updateViewLayout(v, params) }
+                }
+                MotionEvent.ACTION_UP -> prefs.edit().putString(key(), "${params.x},${params.y}").apply()
+            }
+            true
         }
         runCatching { wm.addView(v, params) }.onSuccess { view = v; owner = o }.onFailure {
             DashRepository.log("Remove-phone reminder can't show over other apps ($it)")

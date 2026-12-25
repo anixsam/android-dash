@@ -105,7 +105,7 @@ up: the time, the iPhone's link and battery, the dash phone's battery, the trip 
 distance left, arrival), what's playing, and a standing "take the phone off the holder"
 reminder. Tap the top row's left side again to close it; "Dash ›" opens the dash.
 While a trip runs with Google Maps in front and Holder reminder on, a separate small float on
-the left edge says "Don't forget to remove phone" (it ignores touches, so Maps still works).
+the left edge says "Don't forget to remove phone" (drag it anywhere; touches elsewhere still reach Maps).
 After answering a call from the dash, the green call timer closes when music resumes on the
 iPhone, or tap it; iOS doesn't tell the dash when a call ends.
 

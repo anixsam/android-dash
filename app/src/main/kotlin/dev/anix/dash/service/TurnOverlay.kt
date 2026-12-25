@@ -46,8 +46,10 @@ class TurnOverlay(private val context: Context) {
         PixelFormat.TRANSLUCENT,
     ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 24 }
 
-    /** Set once the rider drags the overlay; from then on it stays where they put it. */
+    /** Set once the rider drags the overlay; from then on it stays where they put it, kept per orientation across restarts. */
     private var moved = false
+    private val prefs = context.getSharedPreferences("floats", Context.MODE_PRIVATE)
+    private fun key() = "dash_chip_" + if (context.resources.displayMetrics.run { widthPixels > heightPixels }) "land" else "port"
 
     /** The chip over Google Maps opened up to show more (kept while the trip lasts). */
     private val expanded = mutableStateOf(false)
@@ -63,6 +65,10 @@ class TurnOverlay(private val context: Context) {
         // The back-to-dash chip starts a third of the way down the right edge, below the
         // app bars, so it doesn't cover ⋮ menus (as it did on Android's settings pages).
         // The turn card keeps the top corner. A dragged position wins either way.
+        val dm = context.resources.displayMetrics
+        prefs.getString(key(), null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 && !moved }?.let { (sx, sy) ->
+            params.x = sx.coerceIn(0, dm.widthPixels - 100); params.y = sy.coerceIn(0, dm.heightPixels - 100); moved = true
+        }
         if (!moved) {
             params.y = if (DashRepository.state.value.onGoogleTrip) context.resources.displayMetrics.heightPixels / 3 else 24
         }
@@ -99,7 +105,10 @@ class TurnOverlay(private val context: Context) {
                     params.y = startY + (e.rawY - downY).toInt()
                     wm.updateViewLayout(v, params)
                 }
-                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) onTap(v, e) else moved = true
+                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) onTap(v, e) else {
+                    moved = true
+                    prefs.edit().putString(key(), "${params.x},${params.y}").apply()
+                }
             }
             true
         }
