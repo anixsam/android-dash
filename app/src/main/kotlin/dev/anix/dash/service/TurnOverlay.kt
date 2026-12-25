@@ -15,6 +15,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.anix.dash.MainActivity
 import dev.anix.dash.state.DashRepository
+import dev.anix.dash.state.LinkStatus
 import dev.anix.dash.ui.BackToDashChip
 import dev.anix.dash.ui.TurnPopup
 import kotlin.math.abs
@@ -60,7 +61,10 @@ class TurnOverlay(private val context: Context) {
                 run {
                     val s by DashRepository.state.collectAsStateWithLifecycle()
                     // Over Google Maps its own guidance is on screen: just a way back to the dash.
-                    if (s.googleTrip != null) BackToDashChip(s.speedKmh, s.overspeed)
+                    if (s.googleTrip != null) BackToDashChip(
+                        s.speedKmh, s.overspeed,
+                        phoneLinked = s.link == LinkStatus.CONNECTED, phoneBattery = s.phoneBattery,
+                    )
                     else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh, s.overspeed) }
                 }
             }

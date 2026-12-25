@@ -182,15 +182,36 @@ private fun TopBar(s: DashState, openPhones: () -> Unit) {
                 Text("✕", style = dashText(15.sp, FontWeight.Bold, Color.White.copy(alpha = 0.8f)))
             }
         }
-        // The iPhone's link and battery, as the same pill that floats over other apps.
-        // Tap it to pick a recent phone.
-        PhoneStatusPill(
-            s.link, s.phoneBattery,
-            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = openPhones),
-        )
+        val linked = s.link == LinkStatus.CONNECTED
+        // Tap the phone status to pick a recent phone.
+        Row(
+            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = openPhones)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (s.link == LinkStatus.BLUETOOTH_OFF) Icons.Rounded.BluetoothDisabled else Icons.Rounded.Bluetooth,
+                contentDescription = null, tint = if (linked) Color(0xFF5AA2FF) else DashColors.TextFaint, modifier = Modifier.size(20.dp),
+            )
+            Text(linkLabel(s), style = dashText(17.sp), modifier = Modifier.padding(start = 6.dp))
+            val phoneBattery = s.phoneBattery
+            if (linked && phoneBattery != null) {
+                Text(
+                    " $phoneBattery%", style = dashText(17.sp, color = if (phoneBattery <= 15) Color(0xFFFF6B5A) else DashColors.Text),
+                )
+            }
+        }
         Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(22.dp).background(DashColors.Ink.copy(alpha = 0.25f)))
         Text("Dash " + if (s.usbPower) "USB · ${s.batteryPct}%" else "${s.batteryPct}%", style = dashText(17.sp))
     }
+}
+
+private fun linkLabel(s: DashState) = when (s.link) {
+    LinkStatus.CONNECTED -> "Phone"
+    LinkStatus.PAIRING -> "Pairing…"
+    LinkStatus.CONNECTING -> "Connecting…"
+    LinkStatus.WAITING_FOR_PHONE -> "No phone"
+    LinkStatus.BLUETOOTH_OFF -> "Bluetooth off"
 }
 
 @Composable
