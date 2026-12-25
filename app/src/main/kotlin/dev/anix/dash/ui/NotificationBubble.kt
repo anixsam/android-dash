@@ -76,10 +76,14 @@ fun shownMessage(t: ToastInfo, rideLock: Boolean) = when {
  */
 fun openLink(context: Context, t: ToastInfo, inMaps: Boolean): Boolean {
     val target = if (inMaps) {
-        val loc = t.shareText?.let { LocationLinks.find(it)?.location }
+        // The place itself, not just the first link: a message can carry another link first.
+        val text = t.shareText ?: return false
+        val loc = LocationLinks.find(text)?.location
+        val short = LocationLinks.shortLink(text)
         when {
-            t.link != null -> Uri.parse(t.link)
             loc != null -> Uri.parse("geo:${loc.lat},${loc.lon}?q=${loc.lat},${loc.lon}")
+            short != null -> Uri.parse(short)
+            t.link != null -> Uri.parse(t.link)
             else -> return false
         }
     } else Uri.parse(t.link ?: return false)
