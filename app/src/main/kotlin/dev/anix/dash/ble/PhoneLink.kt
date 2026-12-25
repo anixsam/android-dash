@@ -623,6 +623,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 fetch(e)
             }
             AncsEvent.REMOVED -> {
+                if (e.uid in seenUids && notifCount++ < 80) log("Notification ${e.uid} removed on the iPhone")
                 events.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
                 DashRepository.endCall(e.uid)

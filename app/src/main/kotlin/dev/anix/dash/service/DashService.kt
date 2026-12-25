@@ -41,6 +41,7 @@ class DashService : LifecycleService() {
     private lateinit var callOverlay: CallWindow
     private lateinit var messageOverlay: MessageWindow
     private lateinit var reminderOverlay: ReminderWindow
+    private lateinit var standingReminder: StandingReminderWindow
     private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
@@ -73,6 +74,14 @@ class DashService : LifecycleService() {
         lifecycleScope.launch {
             DashRepository.state.map { it.holderReminder != null && !it.appVisible }
                 .distinctUntilChanged().collect(reminderOverlay::update)
+        }
+        // A standing "don't forget to remove the phone" float over Google Maps during a trip.
+        standingReminder = StandingReminderWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map {
+                it.holderReminderOn && !it.appVisible && it.holderReminder == null &&
+                    (it.googleTrip != null || it.route != null)
+            }.distinctUntilChanged().collect(standingReminder::update)
         }
         handler.post { link.start(); speed.start() }
         // Riding mode and the overspeed alert.
@@ -118,6 +127,7 @@ class DashService : LifecycleService() {
         callOverlay.release()
         messageOverlay.release()
         reminderOverlay.release()
+        standingReminder.release()
         rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
