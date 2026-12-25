@@ -202,6 +202,8 @@ The bell on the rail (with an unread count) opens every notification since the d
 started, up to 50: Go for locations, Clear (also clears it on the iPhone), swipe to
 remove, Clear all. If none arrive, check Settings › Bluetooth › Ride Dash (i) ›
 Share System Notifications on the iPhone; the log on the setup screen lists each one.
+If one app is missing (say WhatsApp), check that it isn't locked with **Require Face ID**
+(long-press its icon): iOS doesn't share a locked app's notifications.
 
 ### Settings
 
