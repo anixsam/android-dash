@@ -82,11 +82,12 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private var inFlight: AncsRequest? = null
     private val events = HashMap<Long, NotificationSourceEvent>()
     private val appNames = HashMap<String, String>()
+    private var shownCount = 0
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
-        log("ANCS reply timed out for $inFlight")
-        assembler.reset(); inFlight = null; pumpAncs()
+        log("ANCS reply timed out for ${describe(inFlight)}")
+        assembler.reset(); ancsFailed()
     }
 
     // ---------------------------------------------------------------------
@@ -272,7 +273,9 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 log("Write to ${ch.uuid} failed: 0x%02X".format(status))
                 // A failed Control Point request gets no Data Source reply: move on.
-                if (ch.uuid == Ancs.CONTROL_POINT) handler.post { if (inFlight != null) ancsDone() }
+                if (ch.uuid == Ancs.CONTROL_POINT) handler.post {
+                    if (inFlight != null) { log("ANCS request failed: ${describe(inFlight)}"); ancsFailed() }
+                }
             }
             queue.completed()
         }
@@ -601,6 +604,27 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         pumpAncs()
     }
 
+    /**
+     * The request in flight got no reply. A failed app-name lookup would otherwise strand the
+     * notifications parked for it, and every later one from that app (the parked list stays
+     * non-empty, so no new lookup is sent): show them under a fallback name instead and leave
+     * the name uncached, so the next notification from that app asks again.
+     */
+    private fun ancsFailed() {
+        val req = inFlight
+        if (req is AncsRequest.AppName) {
+            val fallback = req.appId.substringAfterLast('.').ifBlank { "Phone" }
+            waitingForName.remove(req.appId)?.forEach { toast(it, fallback) }
+        }
+        ancsDone()
+    }
+
+    private fun describe(req: AncsRequest?) = when (req) {
+        is AncsRequest.Details -> "details ${req.event.uid}"
+        is AncsRequest.AppName -> "app name ${req.appId}"
+        null -> "nothing"
+    }
+
     private fun resetAncs() {
         handler.removeCallbacks(ancsTimeout)
         assembler.reset(); ancsRequests.clear(); inFlight = null
@@ -644,6 +668,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     private fun toast(n: AncsReply.Notification, appName: String) {
         val e = events[n.uid] ?: return
+        if (shownCount++ < 50) log("Notification ${n.uid} from ${n.appId}") // app only, never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
