@@ -98,7 +98,13 @@ fun BackToDashChip(
             )
         }
         // Standing "take the phone off the holder" reminder, as a small phone icon.
-        if (remindHolder) Icon(Icons.Rounded.PhoneAndroid, "Take the phone off the holder", tint = if (overspeed) Color.White else DashColors.Accent, modifier = Modifier.size(20.dp))
+        if (remindHolder) Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(DashColors.Accent.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Rounded.PhoneAndroid, null, tint = if (overspeed) Color.White else DashColors.Accent, modifier = Modifier.size(18.dp))
+            Text("Remove phone", style = dashText(14.sp, FontWeight.SemiBold, if (overspeed) Color.White else DashColors.Text))
+        }
         Text("Dash ›", style = dashText(17.sp, FontWeight.Bold, if (overspeed) Color.White else DashColors.Text))
     }
 }

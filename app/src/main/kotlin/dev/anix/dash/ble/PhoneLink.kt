@@ -44,6 +44,7 @@ import dev.anix.dash.state.CallInfo
 import dev.anix.dash.state.DashActions
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.LinkStatus
+import dev.anix.dash.protocol.PlaybackState
 import dev.anix.dash.state.ToastInfo
 import java.util.UUID
 
@@ -793,6 +794,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     private fun onEntityUpdate(u: EntityUpdate) {
         val now = System.currentTimeMillis()
+        var callEnded = false
         DashRepository.update { s ->
             val m = s.media
             val media = when (u.entity) {
@@ -813,8 +815,16 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 }
                 else -> m
             }
-            s.copy(media = media)
+            // iOS doesn't say when a call ends, but music it paused for the call starts again
+            // then: take that as the end of the call and close the call timer.
+            val call = s.activeCall
+            val resumed = m.state != PlaybackState.PLAYING && media.state == PlaybackState.PLAYING
+            if (call != null && resumed && now - call.startedAtMs > CALL_MIN_MS) {
+                callEnded = true
+                s.copy(media = media, activeCall = null)
+            } else s.copy(media = media)
         }
+        if (callEnded) log("Music resumed: call ended")
     }
 
     // ---------------------------------------------------------------------
@@ -849,6 +859,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     companion object {
         private const val DISCOVERY_RETRIES = 3
+        private const val CALL_MIN_MS = 5_000L
         private const val DISCOVERY_RETRY_MS = 1_500L
         private val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         private val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
