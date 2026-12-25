@@ -35,6 +35,9 @@ class TurnOverlay(private val context: Context) {
         PixelFormat.TRANSLUCENT,
     ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 24 }
 
+    /** Set once the rider drags the overlay; from then on it stays where they put it. */
+    private var moved = false
+
     /** Call on the main thread whenever the state changes. */
     fun update(show: Boolean) {
         val want = show && Settings.canDrawOverlays(context)
@@ -43,6 +46,12 @@ class TurnOverlay(private val context: Context) {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun add() {
+        // The back-to-dash chip starts a third of the way down the right edge, below the
+        // app bars, so it doesn't cover ⋮ menus (as it did on Android's settings pages).
+        // The turn card keeps the top corner. A dragged position wins either way.
+        if (!moved) {
+            params.y = if (DashRepository.state.value.googleTrip != null) context.resources.displayMetrics.heightPixels / 3 else 24
+        }
         val o = OverlayOwner().also { owner = it }
         val v = ComposeView(context).apply {
             setViewTreeLifecycleOwner(o)
@@ -66,7 +75,7 @@ class TurnOverlay(private val context: Context) {
                     params.y = startY + (e.rawY - downY).toInt()
                     wm.updateViewLayout(v, params)
                 }
-                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) openDash()
+                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) openDash() else moved = true
             }
             true
         }
