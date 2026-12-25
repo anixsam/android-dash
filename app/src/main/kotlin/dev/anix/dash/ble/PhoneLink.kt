@@ -84,6 +84,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private val appNames = HashMap<String, String>()
     private var shownCount = 0
     private var discoveryRetries = 0
+    /** Notification uids already fetched on this link, so a later MODIFIED isn't shown twice. */
+    private val seenUids = LinkedHashSet<Long>()
     /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
     private var freshConnectTried = false
     private var notifCount = 0
@@ -603,13 +605,20 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 // Don't replay the whole lock screen on every reconnect; a ringing call still counts.
                 // Silent ones are kept: with a Focus mode on (Driving, Do Not Disturb) iOS marks
                 // every notification silent, and those are exactly the rides we're built for.
-                if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) return
-                if (notifCount++ < 20) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
-                events[e.uid] = e
-                ancsRequests.addLast(AncsRequest.Details(e))
-                pumpAncs()
+                if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) {
+                    if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category} (already on the iPhone, skipped)")
+                    return
+                }
+                if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
+                fetch(e)
             }
-            AncsEvent.MODIFIED -> Unit
+            // Some apps update a notification in place instead of adding a new one. One we
+            // haven't shown yet is treated as new; one already shown isn't repeated.
+            AncsEvent.MODIFIED -> {
+                if (e.uid in events || e.uid in seenUids) return
+                if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category} (modified, shown as new)")
+                fetch(e)
+            }
             AncsEvent.REMOVED -> {
                 events.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
@@ -617,6 +626,14 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 DashRepository.removedOnIphone(e.uid)
             }
         }
+    }
+
+    private fun fetch(e: NotificationSourceEvent) {
+        events[e.uid] = e
+        seenUids += e.uid
+        if (seenUids.size > 500) seenUids.remove(seenUids.first())
+        ancsRequests.addLast(AncsRequest.Details(e))
+        pumpAncs()
     }
 
     private fun pumpAncs() {
@@ -668,7 +685,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private fun resetAncs() {
         handler.removeCallbacks(ancsTimeout)
         assembler.reset(); ancsRequests.clear(); inFlight = null
-        events.clear(); waitingForName.clear()
+        events.clear(); waitingForName.clear(); seenUids.clear()
     }
 
     private fun onAncsReply(reply: AncsReply) {
