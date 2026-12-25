@@ -49,6 +49,15 @@ object HolderReminder {
         main.post { alert(context.applicationContext, if (urgent) 3 else 1) }
     }
 
+    /** From the setup screen: show the reminder in 5 s, so it can be seen over Google Maps too. */
+    fun test(context: Context) {
+        val app = context.applicationContext
+        main.postDelayed({
+            DashRepository.update { it.copy(holderReminder = "Test: this is how the end-of-ride reminder looks.") }
+            alert(app, 1)
+        }, 5_000L)
+    }
+
     private fun alert(context: Context, times: Int) {
         if (!Settings.canDrawOverlays(context)) runCatching {
             context.startActivity(

@@ -130,7 +130,8 @@ stopping at your destination, or after 5 minutes parked. The card goes away by i
 you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card
 on the dash; with Google Maps or another app in front it floats over it instead (with
 *Calls and turns over other apps* on), so Maps stays up.
-Settings › Holder reminder turns it off.
+Settings › Holder reminder turns it off; "Test reminder in 5 s" there shows it without a ride
+(switch to Google Maps meanwhile to see it float).
 
 ### Car, bike or walking
 
