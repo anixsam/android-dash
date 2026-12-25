@@ -18,6 +18,16 @@ import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.LinkStatus
 import dev.anix.dash.ui.BackToDashChip
 import dev.anix.dash.ui.TurnPopup
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.anix.dash.ui.ExpandedDashChip
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -38,6 +48,9 @@ class TurnOverlay(private val context: Context) {
 
     /** Set once the rider drags the overlay; from then on it stays where they put it. */
     private var moved = false
+
+    /** The chip over Google Maps opened up to show more (kept while the trip lasts). */
+    private val expanded = mutableStateOf(false)
 
     /** Call on the main thread whenever the state changes. */
     fun update(show: Boolean) {
@@ -61,10 +74,14 @@ class TurnOverlay(private val context: Context) {
                 run {
                     val s by DashRepository.state.collectAsStateWithLifecycle()
                     // Over Google Maps its own guidance is on screen: just a way back to the dash.
-                    if (s.googleTrip != null) BackToDashChip(
-                        s.speedKmh, s.overspeed,
-                        phoneLinked = s.link == LinkStatus.CONNECTED, phoneBattery = s.phoneBattery,
-                    )
+                    if (s.googleTrip != null) {
+                        if (expanded.value) {
+                            var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
+                            val pattern = if (s.clock24) "HH:mm" else "h:mm a"
+                            ExpandedDashChip(s, SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)))
+                        } else BackToDashChip(s.speedKmh, s.overspeed)
+                    }
                     else s.nav?.let { TurnPopup(it, s.route?.destination?.name, s.speedKmh, s.overspeed) }
                 }
             }
@@ -79,7 +96,7 @@ class TurnOverlay(private val context: Context) {
                     params.y = startY + (e.rawY - downY).toInt()
                     wm.updateViewLayout(v, params)
                 }
-                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) openDash() else moved = true
+                MotionEvent.ACTION_UP -> if (abs(e.rawX - downX) < 12 && abs(e.rawY - downY) < 12) onTap(v, e) else moved = true
             }
             true
         }
@@ -90,9 +107,21 @@ class TurnOverlay(private val context: Context) {
     }
 
     private fun remove() {
+        expanded.value = false
         view?.let { runCatching { wm.removeView(it) } }
         view = null
         owner?.destroy(); owner = null
+    }
+
+    /**
+     * Over Google Maps: "Dash ›" (the right side of the top row) opens the dash; anywhere
+     * else opens or closes the details. Elsewhere (the dash's own turn card) a tap opens the dash.
+     */
+    private fun onTap(v: android.view.View, e: MotionEvent) {
+        if (DashRepository.state.value.googleTrip == null) return openDash()
+        val topRow = 64 * context.resources.displayMetrics.density
+        if (e.x > v.width * 0.62f && (!expanded.value || e.y < topRow)) openDash()
+        else expanded.value = !expanded.value
     }
 
     private fun openDash() {

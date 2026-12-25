@@ -100,6 +100,11 @@ For use without data, download an offline area in Google Maps too.
 
 ### Calls and messages over other apps
 
+Over Google Maps the "Dash ›" chip shows your speed. Tap its left side (km/h ▾) to open it
+up: the time, the iPhone's link and battery, the dash phone's battery, the trip (destination,
+distance left, arrival), what's playing, and a standing "take the phone off the holder"
+reminder. Tap the top row's left side again to close it; "Dash ›" opens the dash.
+
 While Google Maps or another app is in front, a ringing call floats along the bottom of the
 screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing.
 iPhone notifications float as the same bubbles as on the dash, on the right edge below

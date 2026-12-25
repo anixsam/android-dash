@@ -84,6 +84,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private val appNames = HashMap<String, String>()
     private var shownCount = 0
     private var discoveryRetries = 0
+    private var skippedOnConnect = 0
     /** Notification uids already fetched on this link, so a later MODIFIED isn't shown twice. */
     private val seenUids = LinkedHashSet<Long>()
     /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
@@ -606,9 +607,10 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 // Silent ones are kept: with a Focus mode on (Driving, Do Not Disturb) iOS marks
                 // every notification silent, and those are exactly the rides we're built for.
                 if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) {
-                    if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category} (already on the iPhone, skipped)")
+                    skippedOnConnect++
                     return
                 }
+                if (skippedOnConnect > 0) { log("$skippedOnConnect already on the iPhone, skipped"); skippedOnConnect = 0 }
                 if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
                 fetch(e)
             }
@@ -725,7 +727,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     private fun toast(n: AncsReply.Notification, appName: String) {
         val e = events[n.uid] ?: return
-        if (shownCount++ < 50) log("Notification ${n.uid} from ${n.appId}") // app only, never the text
+        if (shownCount++ < 50) log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}") // never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
