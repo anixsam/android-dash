@@ -83,6 +83,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private val events = HashMap<Long, NotificationSourceEvent>()
     private val appNames = HashMap<String, String>()
     private var shownCount = 0
+    private var discoveryRetries = 0
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
@@ -259,6 +260,16 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             log("MTU $mtu"); queue.completed()
         }
 
+        // The iPhone changed its services (seen right after an app restart): discover again.
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+            handler.post {
+                if (gatt != client) return@post
+                log("Phone's services changed: discovering again")
+                discoveryRetries = 0
+                queue.enqueue("discover services") { gatt.discoverServices() }
+            }
+        }
+
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             handler.post { onServices(gatt, status) }
             queue.completed()
@@ -331,6 +342,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     }
 
     private fun setUp(gatt: BluetoothGatt) {
+        discoveryRetries = 0
         queue.enqueue("request MTU") { gatt.requestMtu(247) }
         queue.enqueue("discover services") { gatt.discoverServices() }
     }
@@ -339,6 +351,14 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (status != BluetoothGatt.GATT_SUCCESS) return log("Service discovery failed: $status")
         val ancs = gatt.getService(Ancs.SERVICE)
         val ams = gatt.getService(Ams.SERVICE)
+        // Right after an app restart iOS can report "services changed" and the first discovery
+        // comes back empty or stale (no ANCS, AMS or battery). Look again a few times first.
+        if (ancs == null && discoveryRetries < DISCOVERY_RETRIES) {
+            discoveryRetries++
+            log("No ANCS yet; looking again ($discoveryRetries/$DISCOVERY_RETRIES)")
+            handler.postDelayed({ if (client == gatt) queue.enqueue("discover services") { gatt.discoverServices() } }, DISCOVERY_RETRY_MS)
+            return
+        }
         if (ancs == null) {
             log("No ANCS on the phone. Check Settings › Bluetooth › (i) › Share System Notifications.")
         } else {
@@ -789,6 +809,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     }
 
     companion object {
+        private const val DISCOVERY_RETRIES = 3
+        private const val DISCOVERY_RETRY_MS = 1_500L
         private val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         private val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
