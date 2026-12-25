@@ -3,6 +3,7 @@ package dev.anix.dash.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -68,7 +69,13 @@ fun TurnPopup(nav: NavInfo, destination: String?, speedKmh: Int?, overspeed: Boo
 
 /** Over Google Maps: speed and a tap target back to the dash (the overlay opens it on tap). */
 @Composable
-fun BackToDashChip(speedKmh: Int?, overspeed: Boolean, modifier: Modifier = Modifier) {
+fun BackToDashChip(
+    speedKmh: Int?,
+    overspeed: Boolean,
+    modifier: Modifier = Modifier,
+    phoneLinked: Boolean = false,
+    phoneBattery: Int? = null,
+) {
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(if (overspeed) DashColors.Decline else DashColors.PanelDeep)
             .border(1.dp, DashColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
@@ -77,6 +84,14 @@ fun BackToDashChip(speedKmh: Int?, overspeed: Boolean, modifier: Modifier = Modi
     ) {
         Text(speedKmh?.toString() ?: "–", style = numberText(30.sp, if (overspeed) Color.White else DashColors.Accent))
         Text("km/h", style = dashText(14.sp, color = if (overspeed) Color.White else DashColors.TextQuiet))
+        // The iPhone: green dot while linked, red when the link is down, plus its battery.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (phoneLinked) DashColors.Accept else DashColors.DeclineHi))
+            Text(
+                if (phoneLinked) phoneBattery?.let { "$it%" } ?: "Phone" else "No phone",
+                style = dashText(15.sp, FontWeight.SemiBold, if (overspeed) Color.White else DashColors.Text),
+            )
+        }
         Text("Dash ›", style = dashText(17.sp, FontWeight.Bold, if (overspeed) Color.White else DashColors.Text))
     }
 }

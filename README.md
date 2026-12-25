@@ -98,11 +98,15 @@ and taps back to the dash; the dash's route bar has a Google Maps button to go b
 Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
 For use without data, download an offline area in Google Maps too.
 
-### Calls over other apps
+### Calls and messages over other apps
 
 While Google Maps or another app is in front, a ringing call floats along the bottom of the
-screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing. It needs
-*Calls and turns over other apps* on the setup screen.
+screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing.
+iPhone notifications float as the same bubbles as on the dash, on the right edge below
+the back-to-dash chip (only who it's from while riding). The chip itself shows speed and the
+iPhone: a green dot and its battery while linked, a red dot and "No phone" when not. The
+iPhone doesn't share its mobile signal over Bluetooth, so that can't be shown. All of this
+needs *Calls and turns over other apps* on the setup screen.
 
 ### Riding mode
 

@@ -39,6 +39,7 @@ class DashService : LifecycleService() {
     private lateinit var nav: NavEngine
     private lateinit var overlay: TurnOverlay
     private lateinit var callOverlay: CallWindow
+    private lateinit var messageOverlay: MessageWindow
     private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
@@ -59,6 +60,12 @@ class DashService : LifecycleService() {
         callOverlay = CallWindow(this)
         lifecycleScope.launch {
             DashRepository.state.map { it.ringing && !it.appVisible }.distinctUntilChanged().collect(callOverlay::update)
+        }
+        // iPhone notifications float over other apps too, except while a call is ringing.
+        messageOverlay = MessageWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { it.toasts.isNotEmpty() && !it.ringing && !it.appVisible }
+                .distinctUntilChanged().collect(messageOverlay::update)
         }
         handler.post { link.start(); speed.start() }
         // Riding mode and the overspeed alert.
@@ -102,6 +109,7 @@ class DashService : LifecycleService() {
         nav.stop()
         overlay.release()
         callOverlay.release()
+        messageOverlay.release()
         rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
