@@ -643,7 +643,10 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         events[e.uid] = e
         seenUids += e.uid
         if (seenUids.size > 500) seenUids.remove(seenUids.first())
-        ancsRequests.addLast(AncsRequest.Details(e))
+        // Live notifications jump ahead of the backlog fetched on connect (which can take ~10 s).
+        val backlog = ancsRequests.indexOfFirst { it is AncsRequest.Details && it.event.preExisting }
+        if (!e.preExisting && backlog >= 0) ancsRequests.add(backlog, AncsRequest.Details(e))
+        else ancsRequests.addLast(AncsRequest.Details(e))
         pumpAncs()
     }
 
