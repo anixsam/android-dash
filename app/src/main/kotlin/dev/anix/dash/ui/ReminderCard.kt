@@ -32,13 +32,16 @@ import dev.anix.dash.state.DashRepository
 import dev.anix.dash.ui.components.dashText
 import dev.anix.dash.ui.theme.DashColors
 
-/** Full-screen "take the dash phone" card at the end of a ride. */
+/**
+ * "Take the dash phone" card at the end of a ride: full screen on the dash, or with
+ * [floating] just the card, for the window over Google Maps and other apps.
+ */
 @Composable
-fun ReminderCard(text: String) {
+fun ReminderCard(text: String, floating: Boolean = false) {
     val none = remember { MutableInteractionSource() }
     val dismiss = { DashRepository.update { it.copy(holderReminder = null) } }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        if (floating) Modifier else Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = none, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {

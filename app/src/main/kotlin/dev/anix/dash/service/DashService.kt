@@ -40,6 +40,7 @@ class DashService : LifecycleService() {
     private lateinit var overlay: TurnOverlay
     private lateinit var callOverlay: CallWindow
     private lateinit var messageOverlay: MessageWindow
+    private lateinit var reminderOverlay: ReminderWindow
     private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
@@ -66,6 +67,12 @@ class DashService : LifecycleService() {
         lifecycleScope.launch {
             DashRepository.state.map { it.toasts.isNotEmpty() && !it.ringing && !it.appVisible }
                 .distinctUntilChanged().collect(messageOverlay::update)
+        }
+        // "Take the dash phone" floats over Google Maps too, so it can't be missed.
+        reminderOverlay = ReminderWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { it.holderReminder != null && !it.appVisible }
+                .distinctUntilChanged().collect(reminderOverlay::update)
         }
         handler.post { link.start(); speed.start() }
         // Riding mode and the overspeed alert.
@@ -110,6 +117,7 @@ class DashService : LifecycleService() {
         overlay.release()
         callOverlay.release()
         messageOverlay.release()
+        reminderOverlay.release()
         rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()

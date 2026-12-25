@@ -127,7 +127,9 @@ At the end of a ride (at least 3 minutes moving) the dash reminds you to take th
 phone off the handlebar, only once you've stopped: 15 s after the bike's power to the
 phone goes off, when your pocket phone's Bluetooth link drops (you walked away), 10 s after
 stopping at your destination, or after 5 minutes parked. The card goes away by itself when
-you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card.
+you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card
+on the dash; with Google Maps or another app in front it floats over it instead (with
+*Calls and turns over other apps* on), so Maps stays up.
 Settings › Holder reminder turns it off.
 
 ### Car, bike or walking

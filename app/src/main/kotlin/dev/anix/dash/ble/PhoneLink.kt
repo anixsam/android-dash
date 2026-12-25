@@ -231,7 +231,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private fun connectClient(device: BluetoothDevice, autoConnect: Boolean) {
         val current = client
         if (current != null) {
-            if (current.device.address == device.address) return
+            // Same phone and already linking or linked: leave it. A background autoConnect
+            // attempt can sit idle even after the iPhone connects to us, so a direct connect
+            // replaces it (seen after an app restart: no "Connected to" for over a minute).
+            val idle = DashRepository.state.value.link == LinkStatus.WAITING_FOR_PHONE
+            if (current.device.address == device.address && (autoConnect || !idle)) return
             closeClient()
         }
         setLink(if (autoConnect) LinkStatus.WAITING_FOR_PHONE else LinkStatus.CONNECTING, device.name)
