@@ -331,9 +331,23 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, onOpenGoogle: () -> U
     val buttonHeight = if (state.rideLock) 68.dp else 56.dp
     Row(
         modifier.fillMaxWidth().height(if (state.rideLock) 84.dp else 72.dp).clip(RoundedCornerShape(18.dp)).background(DashColors.PanelDeep)
-            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(start = 18.dp, end = 8.dp),
+            .border(1.dp, DashColors.GlassBorder, RoundedCornerShape(18.dp)).padding(start = 8.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        // Buttons on the left: Google Maps' picture-in-picture window sits bottom right.
+        Box(
+            Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp))
+                .background(Brush.verticalGradient(listOf(DashColors.DeclineHi, DashColors.Decline)))
+                .clickable(role = Role.Button, onClick = onStop).padding(horizontal = 22.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Stop", style = dashText(19.sp, FontWeight.Bold)) }
+        if (google != null) {
+            Box(
+                Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp)).background(DashColors.BlueDeep)
+                    .clickable(role = Role.Button, onClick = onOpenGoogle).padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Google Maps", style = dashText(17.sp, FontWeight.Bold)) }
+        }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(state.speedKmh?.toString() ?: "–", style = numberText(44.sp, DashColors.speed(state.overspeed)))
             Text(" km/h", style = dashText(15.sp, color = DashColors.TextQuiet), modifier = Modifier.padding(bottom = 8.dp))
@@ -350,19 +364,6 @@ private fun RouteBar(state: DashState, onStop: () -> Unit, onOpenGoogle: () -> U
                 style = dashText(15.sp, FontWeight.Medium, DashColors.TextQuiet),
             )
         }
-        if (google != null) {
-            Box(
-                Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp)).background(DashColors.BlueDeep)
-                    .clickable(role = Role.Button, onClick = onOpenGoogle).padding(horizontal = 18.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("Google Maps", style = dashText(17.sp, FontWeight.Bold)) }
-        }
-        Box(
-            Modifier.height(buttonHeight).clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(listOf(DashColors.DeclineHi, DashColors.Decline)))
-                .clickable(role = Role.Button, onClick = onStop).padding(horizontal = 22.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("Stop", style = dashText(19.sp, FontWeight.Bold)) }
     }
 }
 

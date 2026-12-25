@@ -17,6 +17,11 @@ object LocationLinks {
 
     fun shortLink(text: String): String? = short.find(text)?.value
 
+    /** The first web or `geo:` link in [text], trimmed of trailing punctuation, or null. */
+    fun firstLink(text: String): String? = url.find(text)?.value?.trimEnd('.', ',')?.let { u ->
+        if (u.endsWith(")") && '(' !in u) u.dropLast(1) else u
+    }
+
     /** True when [text] holds anything this parser could use, including a short link. */
     fun hasLocation(text: String): Boolean = find(text) != null || shortLink(text) != null
 
@@ -200,7 +205,8 @@ object RouteLinks {
  * - `to`, `from` and each `via`: `[lat, lon]`, `[lat, lon, "name"]`, `{"lat":…,"lon":…,"name":…}`
  *   or just a name / address to look up.
  * - `url`: a Maps link instead (or as well); used when there's no `to`.
- * - `go`: true starts at once, false only shows it, missing starts after the Cancel countdown.
+ * - `go`: true starts at once, false opens it on the map, missing shows a bubble with Go and
+ *   Google Maps so the rider picks.
  *
  * The `"rd"` key marks the notification as data, so the dash hides it instead of showing a bubble.
  */
@@ -209,6 +215,24 @@ object RideData {
     fun isTrustedSender(appId: String): Boolean = appId.startsWith("com.apple.shortcuts", ignoreCase = true)
 
     data class Message(val stops: List<RouteLinks.Stop>?, val url: String?, val go: Boolean?)
+
+    /**
+     * A Google Maps directions link for [m] (start, stops, destination), so Google Maps can show
+     * the route without the dash starting it; or the message's own url. Null when neither.
+     */
+    fun mapsUrl(m: Message): String? {
+        val stops = m.stops ?: return m.url
+        fun spot(s: RouteLinks.Stop) = s.location?.let { "${it.lat},${it.lon}" } ?: s.name
+        val dest = stops.lastOrNull()?.let(::spot) ?: return m.url
+        val from = stops.first().takeUnless { it.isCurrentLocation }?.let(::spot)
+        val via = stops.drop(1).dropLast(1).mapNotNull(::spot)
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+        return buildString {
+            append("https://www.google.com/maps/dir/?api=1&destination=").append(enc(dest))
+            if (from != null) append("&origin=").append(enc(from))
+            if (via.isNotEmpty()) append("&waypoints=").append(enc(via.joinToString("|")))
+        }
+    }
 
     /** True if [text] carries a Ride Dash data message (even a broken one, so it's never shown raw). */
     fun isData(text: String): Boolean = Regex(""""rd"\s*:""").containsMatchIn(normalize(text))

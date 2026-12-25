@@ -4,8 +4,6 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
-import android.content.Intent
-import dev.anix.dash.MainActivity
 import dev.anix.dash.protocol.Geo
 import dev.anix.dash.protocol.LineMatch
 import dev.anix.dash.protocol.MapsNavParser
@@ -75,13 +73,11 @@ class MapsNotificationListener : NotificationListenerService() {
                 DashRepository.update { it.copy(googleTrip = it.googleTrip?.copy(lineOk = ok)) }
             }
         }
-        // Google has started navigating: bring the dash back to the front; Maps keeps guiding behind it.
+        // Google has started navigating. Maps stays in front (so it can also go picture-in-picture);
+        // the Dash chip and the remove-phone reminder float over it.
         if (!trip.returned) {
             DashRepository.update { it.copy(googleTrip = it.googleTrip?.copy(returned = true)) }
-            if (!DashRepository.state.value.appVisible) runCatching {
-                startActivity(Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            }
+            DashRepository.log("Google Maps is guiding; it stays in front")
         }
     }
 

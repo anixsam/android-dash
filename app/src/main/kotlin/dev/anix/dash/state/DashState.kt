@@ -50,6 +50,8 @@ data class ToastInfo(
     val clearLabel: String,
     /** The notification's full text when it holds a map link or coordinates (offers Go). */
     val shareText: String? = null,
+    /** The first web or geo: link in the notification, for "Open" / "Google Maps". */
+    val link: String? = null,
 ) {
     val hasLocation get() = shareText != null
     /** The dash's own note (arrived, stop reached), not a message from the phone. */
@@ -215,5 +217,7 @@ data class DashState(
     /** A call is ringing and hasn't been hidden. */
     val ringing get() = call != null && !call.hidden
 
+    /** Google Maps is guiding: a trip sent from the dash, or one already running in Maps (e.g. after a dash restart). */
+    val onGoogleTrip get() = googleTrip != null || (route == null && nav != null)
     val googleLine get() = googleTrip?.shownLine?.takeIf { showRouteLine }
 }

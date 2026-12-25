@@ -93,6 +93,16 @@ object DashRepository {
         )
     }
 
+    /**
+     * A notification that was already on the iPhone when it connected: into the list only,
+     * no bubble and no unread count, replacing the stale copy from the last link if any.
+     */
+    fun addQuiet(t: ToastInfo) = update { s ->
+        val same = { i: InboxItem -> i.toast.uid == t.uid || (i.stale && i.toast.appName == t.appName && i.toast.title == t.title && i.toast.message == t.message) }
+        val item = InboxItem(inboxIds.incrementAndGet(), t, System.currentTimeMillis())
+        s.copy(inbox = (s.inbox.filterNot(same) + item).take(MAX_INBOX))
+    }
+
     /** The iPhone removed it (read or cleared there): drop the bubble and the list entry. */
     fun removedOnIphone(uid: Long) = update { s ->
         s.copy(toasts = s.toasts.filterNot { it.uid == uid }, inbox = s.inbox.filterNot { !it.stale && it.toast.uid == uid })

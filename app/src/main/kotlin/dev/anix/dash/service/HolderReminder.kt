@@ -8,14 +8,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.provider.Settings
 import dev.anix.dash.MainActivity
 import dev.anix.dash.protocol.RideWatch
 import dev.anix.dash.state.DashRepository
 
 /**
  * "Take the dash phone off the holder": fires once per stop at the end of a ride (bike power
- * off, the pocket phone walking away, a long stop, or arrival), never while moving. Sounds, vibrates and brings the
- * dash to the front with a big card.
+ * off, the pocket phone walking away, a long stop, or arrival), never while moving. Sounds, vibrates and shows
+ * a big card: on the dash, or floating over Google Maps (ReminderWindow) when another app is in
+ * front and "Display over other apps" is allowed, so Maps stays up. Without that permission it
+ * brings the dash to the front instead.
  */
 object HolderReminder {
     val watch = RideWatch()
@@ -46,8 +49,17 @@ object HolderReminder {
         main.post { alert(context.applicationContext, if (urgent) 3 else 1) }
     }
 
+    /** From the setup screen: show the reminder in 5 s, so it can be seen over Google Maps too. */
+    fun test(context: Context) {
+        val app = context.applicationContext
+        main.postDelayed({
+            DashRepository.update { it.copy(holderReminder = "Test: this is how the end-of-ride reminder looks.") }
+            alert(app, 1)
+        }, 5_000L)
+    }
+
     private fun alert(context: Context, times: Int) {
-        runCatching {
+        if (!Settings.canDrawOverlays(context)) runCatching {
             context.startActivity(
                 Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),

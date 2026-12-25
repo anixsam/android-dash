@@ -1,5 +1,11 @@
 package dev.anix.dash.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import dev.anix.dash.protocol.LocationLinks
+import dev.anix.dash.protocol.RideData
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -64,6 +70,34 @@ fun shownMessage(t: ToastInfo, rideLock: Boolean) = when {
     else -> "Stop to read"
 }
 
+/**
+ * Opens a notification's place in Google Maps on the dash phone (without starting a route),
+ * or with [inMaps] false its link in whatever app handles it (browser, YouTube…).
+ * Returns false when nothing could open it.
+ */
+fun openLink(context: Context, t: ToastInfo, inMaps: Boolean): Boolean {
+    val target = if (inMaps) {
+        // The place itself, not just the first link: a message can carry another link first.
+        val text = t.shareText ?: return false
+        val loc = LocationLinks.find(text)?.location
+        val short = LocationLinks.shortLink(text)
+        when {
+            RideData.isData(text) && t.link != null -> Uri.parse(t.link) // the Shortcut's route
+            loc != null -> Uri.parse("geo:${loc.lat},${loc.lon}?q=${loc.lat},${loc.lon}")
+            short != null -> Uri.parse(short)
+            t.link != null -> Uri.parse(t.link)
+            else -> return false
+        }
+    } else Uri.parse(t.link ?: return false)
+    val view = Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val ok = (inMaps && runCatching { context.startActivity(Intent(view).setPackage(GOOGLE_MAPS)) }.isSuccess) ||
+        runCatching { context.startActivity(view) }.isSuccess
+    if (ok) DashRepository.dismissToast(t.uid) else DashRepository.log("Couldn't open ${t.link ?: "place"}")
+    return ok
+}
+
+private const val GOOGLE_MAPS = "com.google.android.apps.maps"
+
 /** Start the route to the location in a notification. */
 fun goTo(t: ToastInfo) {
     val text = t.shareText ?: return
@@ -87,6 +121,7 @@ fun NotificationBubbles(toasts: List<ToastInfo>, rideLock: Boolean, modifier: Mo
 @Composable
 private fun Bubble(t: ToastInfo, rideLock: Boolean) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val dx = remember { Animatable(0f) }
     val dy = remember { Animatable(0f) }
     var opened by remember { mutableStateOf(false) }
@@ -151,6 +186,8 @@ private fun Bubble(t: ToastInfo, rideLock: Boolean) {
             }
             if (expanded) {
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (t.hasLocation) BubbleButton("Google Maps") { openLink(context, t, inMaps = true) }
+                    else if (t.link != null) BubbleButton("Open") { openLink(context, t, inMaps = false) }
                     if (t.canClear) BubbleButton(t.clearLabel) { DashRepository.actions?.clearNotification(t.uid) }
                     BubbleButton("Dismiss") { DashRepository.dismissToast(t.uid) }
                 }
@@ -179,7 +216,7 @@ private fun AppBadge(app: String, left: Float) {
             Modifier.size(46.dp).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(DashColors.AcceptGlow, DashColors.Accept))),
             contentAlignment = Alignment.Center,
-        ) { Text(app.take(1).uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
+        ) { Text((app.firstOrNull { it.isLetterOrDigit() } ?: app.firstOrNull { !it.isWhitespace() } ?: ' ').uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
         Canvas(Modifier.fillMaxSize()) {
             val w = 3.dp.toPx()
             drawArc(DashColors.Ink.copy(alpha = 0.15f), 0f, 360f, false, topLeft = Offset(w / 2, w / 2),

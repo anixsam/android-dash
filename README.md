@@ -88,8 +88,8 @@ Settings › Navigate with: **Google Maps** or **Ride Dash**. With Google Maps, 
 place or route sent from the phone) opens Google Maps navigation on the dash phone,
 stops included, in the travel mode below (two-wheeler for Bike). The dash plans
 nothing itself: its turn card, distance and ETA are Google's own, read from Maps'
-navigation notification. Once Google starts navigating, the dash comes back to the
-front and Google keeps guiding behind it. Google doesn't share its route line, so
+navigation notification. Google Maps stays in front while it guides, with the Dash
+chip and the remove-phone reminder floating over it; tap **Dash ›** to bring the dash back. Google doesn't share its route line, so
 the dash map shows just the destination and stop pins. Settings › Dash's own route line ›
 Show draws the dash's own line when its length matches Google's (within 10 %), from the
 next trip on; it can still follow different roads. **Stop** on the dash also presses *Exit navigation* on
@@ -98,11 +98,24 @@ and taps back to the dash; the dash's route bar has a Google Maps button to go b
 Stops and arrival raise a bubble on the dash, checked with the dash's own GPS.
 For use without data, download an offline area in Google Maps too.
 
-### Calls over other apps
+### Calls and messages over other apps
+
+Over Google Maps the "Dash ›" chip shows your speed. Tap its left side (km/h ▾) to open it
+up: the time, the iPhone's link and battery, the dash phone's battery, the trip (destination,
+distance left, arrival), what's playing, and a standing "take the phone off the holder"
+reminder. Tap the top row's left side again to close it; "Dash ›" opens the dash.
+While a trip runs with Google Maps in front and Holder reminder on, a separate small float on
+the left edge says "Don't forget to remove phone" (drag it anywhere; touches elsewhere still reach Maps).
+After answering a call from the dash, the green call timer closes when music resumes on the
+iPhone, or tap it; iOS doesn't tell the dash when a call ends.
 
 While Google Maps or another app is in front, a ringing call floats along the bottom of the
-screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing. It needs
-*Calls and turns over other apps* on the setup screen.
+screen with **Decline** and **Accept**; the arrow hides it and the phone keeps ringing.
+iPhone notifications float as the same bubbles as on the dash, on the right edge below
+the back-to-dash chip (only who it's from while riding). The chip itself shows speed and the
+iPhone: a green dot and its battery while linked, a red dot and "No phone" when not. The
+iPhone doesn't share its mobile signal over Bluetooth, so that can't be shown. All of this
+needs *Calls and turns over other apps* on the setup screen.
 
 ### Riding mode
 
@@ -123,8 +136,11 @@ At the end of a ride (at least 3 minutes moving) the dash reminds you to take th
 phone off the handlebar, only once you've stopped: 15 s after the bike's power to the
 phone goes off, when your pocket phone's Bluetooth link drops (you walked away), 10 s after
 stopping at your destination, or after 5 minutes parked. The card goes away by itself when
-you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card.
-Settings › Holder reminder turns it off.
+you ride on, and the next stop can remind you again. It sounds, vibrates and shows a full-screen card
+on the dash; with Google Maps or another app in front it floats over it instead (with
+*Calls and turns over other apps* on), so Maps stays up.
+Settings › Holder reminder turns it off; "Test reminder in 5 s" there shows it without a ride
+(switch to Google Maps meanwhile to see it float).
 
 ### Car, bike or walking
 
@@ -145,10 +161,11 @@ no live traffic, so they won't match Google Maps exactly.
   3. *Text*: `{"rd":1,"url":"` + Expanded URL + `"}`
   4. *Show Notification*: title `Ride Dash`, body the Text.
 
-  The `"rd"` marks the notification as data: the dash never shows it as a bubble,
-  clears it on the phone straight away, and starts the route after a 6-second Cancel
-  window. Only the Shortcuts app can do this: the same text in a chat shows as a normal
-  message. Add `"go":true` to start at once, `"go":false` to only show it.
+  The `"rd"` marks the notification as data: the dash clears it on the phone straight
+  away and shows its own bubble ("Route to …") with **Go** (start it on the dash) and,
+  once tapped open, **Google Maps** (show the route there without starting it). Nothing
+  starts until you tap. Only the Shortcuts app can do this: the same text in a chat shows
+  as a normal message. Add `"go":true` to start at once, `"go":false` to open it on the map.
   To stop the phone itself buzzing: Settings › Notifications › Shortcuts, turn off
   Sounds and Banners but keep Notification Centre on (the dash only gets
   notifications that reach Notification Centre).
@@ -157,9 +174,13 @@ no live traffic, so they won't match Google Maps exactly.
   `[lat, lon, "Name"]`, `{"lat":…, "lon":…, "name":…}` or a name / address to look up.
   `from` is optional (defaults to here). `url` can carry a Maps link instead of `to`.
 - **Simple version**: one action, *Show Notification* with the Shortcut Input. The
-  place shows as a normal notification and still starts the route.
+  place shows as a normal bubble with **Go** and **Google Maps**.
 - **From a chat**: a WhatsApp or Messages notification with a map link gets a
-  **Go** button on its bubble that starts the route at once. Turn on *Start routes
+  **Go** button on its bubble that starts the route at once. Tap the bubble to open it:
+  **Google Maps** shows the place in Google Maps on the dash phone without starting a
+  route; a message with any other link gets **Open**, which opens it on the dash phone
+  (browser, YouTube…). The notification list has the same buttons (Maps / Open). They're
+  hidden while riding. Turn on *Start routes
   from messages* on the setup screen to start them without a tap (6-second Cancel window).
 
 ### Phones
@@ -181,6 +202,8 @@ The bell on the rail (with an unread count) opens every notification since the d
 started, up to 50: Go for locations, Clear (also clears it on the iPhone), swipe to
 remove, Clear all. If none arrive, check Settings › Bluetooth › Ride Dash (i) ›
 Share System Notifications on the iPhone; the log on the setup screen lists each one.
+If one app is missing (say WhatsApp), check that it isn't locked with **Require Face ID**
+(long-press its icon): iOS doesn't share a locked app's notifications.
 
 ### Settings
 
@@ -210,6 +233,28 @@ full Google links carry coordinates and work offline.
 Pair the helmet headset with the dash phone as its second phone (most Sena,
 Cardo and similar units take two). The iPhone stays the main phone for calls and
 music; the dash speaks turns on the second channel.
+
+## Android Auto and CarPlay with Open Headunit
+
+The **Auto** tile (next to Go Home) opens
+[Open Headunit](https://github.com/andreknieriem/open-headunit), an open-source
+(AGPL-3.0) app that turns the dash phone into an Android Auto or Apple CarPlay
+screen. It's a separate app, so its code isn't bundled into Ride Dash; if it
+isn't installed, the tile opens its download page.
+
+- **iPhone (CarPlay):** plug a USB CarPlay box such as the Carlinkit
+  CPC200-CCPA (or another AutoKit-compatible dongle) into the dash phone with a
+  USB-C OTG adapter, then turn on Settings › CarPlay › USB CarPlay Box in Open
+  Headunit. The box holds the Apple MFi chip, so nothing else is needed. The
+  app's native CarPlay modes skip the box but need your own MFi certificate
+  and key, which you can't get as an individual. CarPlay support is
+  experimental. Siri must be on, or the screen stays black.
+  See the [CarPlay guide](https://headunit.andrerinas.com/guides/carplay/).
+- **Android phone (Android Auto):** connect it with a USB OTG cable, or
+  wirelessly with Open Headunit's "Wireless Helper" on the same hotspot.
+- The dongle uses the dash phone's only USB-C port, so to charge from the bike
+  at the same time use an OTG hub with charging pass-through.
+- Press Home to come back to the dash.
 
 ## Layout
 

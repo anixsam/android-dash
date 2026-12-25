@@ -22,6 +22,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.os.ParcelUuid
 import androidx.core.content.IntentCompat
 import dev.anix.dash.protocol.Ams
@@ -44,6 +45,7 @@ import dev.anix.dash.state.CallInfo
 import dev.anix.dash.state.DashActions
 import dev.anix.dash.state.DashRepository
 import dev.anix.dash.state.LinkStatus
+import dev.anix.dash.protocol.PlaybackState
 import dev.anix.dash.state.ToastInfo
 import java.util.UUID
 
@@ -82,11 +84,22 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private var inFlight: AncsRequest? = null
     private val events = HashMap<Long, NotificationSourceEvent>()
     private val appNames = HashMap<String, String>()
+    private var shownCount = 0
+    private var discoveryRetries = 0
+    private var skippedOnConnect = 0
+    /** Notification uids already fetched on this link, so a later MODIFIED isn't shown twice. */
+    private val seenUids = LinkedHashSet<Long>()
+    /** The text last shown per notification uid, to show a modified one only when it changed. */
+    private val lastShown = LinkedHashMap<Long, String>()
+    /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
+    private var freshConnectTried = false
+    private var ancsSubscribedAt = 0L
+    private var ancsSubscribedWall = 0L
     private var notifCount = 0
     private val waitingForName = HashMap<String, MutableList<AncsReply.Notification>>()
     private val ancsTimeout = Runnable {
-        log("ANCS reply timed out for $inFlight")
-        assembler.reset(); inFlight = null; pumpAncs()
+        log("ANCS reply timed out for ${describe(inFlight)}")
+        assembler.reset(); ancsFailed()
     }
 
     // ---------------------------------------------------------------------
@@ -231,7 +244,11 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private fun connectClient(device: BluetoothDevice, autoConnect: Boolean) {
         val current = client
         if (current != null) {
-            if (current.device.address == device.address) return
+            // Same phone and already linking or linked: leave it. A background autoConnect
+            // attempt can sit idle even after the iPhone connects to us, so a direct connect
+            // replaces it (seen after an app restart: no "Connected to" for over a minute).
+            val idle = DashRepository.state.value.link == LinkStatus.WAITING_FOR_PHONE
+            if (current.device.address == device.address && (autoConnect || !idle)) return
             closeClient()
         }
         setLink(if (autoConnect) LinkStatus.WAITING_FOR_PHONE else LinkStatus.CONNECTING, device.name)
@@ -254,6 +271,16 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             log("MTU $mtu"); queue.completed()
         }
 
+        // The iPhone changed its services (seen right after an app restart): discover again.
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+            handler.post {
+                if (gatt != client) return@post
+                log("Phone's services changed: discovering again")
+                discoveryRetries = 0
+                queue.enqueue("discover services") { gatt.discoverServices() }
+            }
+        }
+
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             handler.post { onServices(gatt, status) }
             queue.completed()
@@ -268,7 +295,9 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 log("Write to ${ch.uuid} failed: 0x%02X".format(status))
                 // A failed Control Point request gets no Data Source reply: move on.
-                if (ch.uuid == Ancs.CONTROL_POINT) handler.post { if (inFlight != null) ancsDone() }
+                if (ch.uuid == Ancs.CONTROL_POINT) handler.post {
+                    if (inFlight != null) { log("ANCS request failed: ${describe(inFlight)}"); ancsFailed() }
+                }
             }
             queue.completed()
         }
@@ -323,7 +352,13 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         }
     }
 
+    /** Asks Android to drop its cached service list for [gatt] (hidden API; best effort). */
+    private fun refreshCache(gatt: BluetoothGatt) {
+        runCatching { gatt.javaClass.getMethod("refresh").invoke(gatt) }
+    }
+
     private fun setUp(gatt: BluetoothGatt) {
+        discoveryRetries = 0
         queue.enqueue("request MTU") { gatt.requestMtu(247) }
         queue.enqueue("discover services") { gatt.discoverServices() }
     }
@@ -332,12 +367,34 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (status != BluetoothGatt.GATT_SUCCESS) return log("Service discovery failed: $status")
         val ancs = gatt.getService(Ancs.SERVICE)
         val ams = gatt.getService(Ams.SERVICE)
+        // Right after an app restart iOS can report "services changed" and the first discovery
+        // comes back empty or stale (no ANCS, AMS or battery). Look again a few times first.
+        if (ancs == null && discoveryRetries < DISCOVERY_RETRIES) {
+            discoveryRetries++
+            log("No ANCS yet; looking again ($discoveryRetries/$DISCOVERY_RETRIES)")
+            handler.postDelayed({
+                if (client == gatt) queue.enqueue("discover services") { refreshCache(gatt); gatt.discoverServices() }
+            }, DISCOVERY_RETRY_MS)
+            return
+        }
+        // Still nothing: Android may keep handing back a stale cached list. A fresh connection
+        // (what an app restart does) has fixed it every time, so try that once.
+        if (ancs == null && !freshConnectTried) {
+            freshConnectTried = true
+            log("No ANCS after retries: reconnecting fresh")
+            val device = gatt.device
+            closeClient()
+            connectClient(device, autoConnect = false)
+            return
+        }
         if (ancs == null) {
             log("No ANCS on the phone. Check Settings › Bluetooth › (i) › Share System Notifications.")
         } else {
+            freshConnectTried = false
             controlPoint = ancs.getCharacteristic(Ancs.CONTROL_POINT)
             // Data Source first: iOS may start sending on Notification Source as soon as it's on.
             subscribe(gatt, ancs.getCharacteristic(Ancs.DATA_SOURCE))
+            ancsSubscribedAt = SystemClock.elapsedRealtime(); ancsSubscribedWall = System.currentTimeMillis()
             subscribe(gatt, ancs.getCharacteristic(Ancs.NOTIFICATION_SOURCE))
             log("Notifications: subscribed. New phone notifications will show here.")
         }
@@ -556,20 +613,45 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 // Don't replay the whole lock screen on every reconnect; a ringing call still counts.
                 // Silent ones are kept: with a Focus mode on (Driving, Do Not Disturb) iOS marks
                 // every notification silent, and those are exactly the rides we're built for.
-                if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) return
-                if (notifCount++ < 20) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
-                events[e.uid] = e
-                ancsRequests.addLast(AncsRequest.Details(e))
-                pumpAncs()
+                // Already on the iPhone when it connected: no bubble, but fetch it into the
+                // notification list (still in the iPhone's Notification Centre, so still news).
+                if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) {
+                    skippedOnConnect++
+                    fetch(e)
+                    return
+                }
+                if (skippedOnConnect > 0) { log("$skippedOnConnect already on the iPhone: listed, no bubbles"); skippedOnConnect = 0 }
+                log("Notification ${e.uid}: ${e.category} added${if (e.silent) " (silent)" else ""}")
+                fetch(e)
             }
-            AncsEvent.MODIFIED -> Unit
+            // Some apps update a notification in place instead of adding a new one. One we
+            // haven't shown yet is treated as new; one already shown isn't repeated.
+            // Some apps (WhatsApp may be one) update a notification in place for a new message.
+            // Fetch it again; toast() shows it only if its text changed, so no repeats.
+            AncsEvent.MODIFIED -> {
+                log("Notification ${e.uid}: ${e.category} modified${if (e.preExisting) " (pre-existing)" else ""}${if (e.silent) " (silent)" else ""}")
+                if (e.preExisting && e.uid !in seenUids) return
+                fetch(e)
+            }
             AncsEvent.REMOVED -> {
+                if (e.uid in seenUids) log("Notification ${e.uid} removed on the iPhone")
                 events.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
                 DashRepository.endCall(e.uid)
                 DashRepository.removedOnIphone(e.uid)
             }
         }
+    }
+
+    private fun fetch(e: NotificationSourceEvent) {
+        events[e.uid] = e
+        seenUids += e.uid
+        if (seenUids.size > 500) seenUids.remove(seenUids.first())
+        // Live notifications jump ahead of the backlog fetched on connect (which can take ~10 s).
+        val backlog = ancsRequests.indexOfFirst { it is AncsRequest.Details && it.event.preExisting }
+        if (!e.preExisting && backlog >= 0) ancsRequests.add(backlog, AncsRequest.Details(e))
+        else ancsRequests.addLast(AncsRequest.Details(e))
+        pumpAncs()
     }
 
     private fun pumpAncs() {
@@ -597,10 +679,31 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         pumpAncs()
     }
 
+    /**
+     * The request in flight got no reply. A failed app-name lookup would otherwise strand the
+     * notifications parked for it, and every later one from that app (the parked list stays
+     * non-empty, so no new lookup is sent): show them under a fallback name instead and leave
+     * the name uncached, so the next notification from that app asks again.
+     */
+    private fun ancsFailed() {
+        val req = inFlight
+        if (req is AncsRequest.AppName) {
+            val fallback = req.appId.substringAfterLast('.').ifBlank { "Phone" }
+            waitingForName.remove(req.appId)?.forEach { toast(it, fallback) }
+        }
+        ancsDone()
+    }
+
+    private fun describe(req: AncsRequest?) = when (req) {
+        is AncsRequest.Details -> "details ${req.event.uid}"
+        is AncsRequest.AppName -> "app name ${req.appId}"
+        null -> "nothing"
+    }
+
     private fun resetAncs() {
         handler.removeCallbacks(ancsTimeout)
         assembler.reset(); ancsRequests.clear(); inFlight = null
-        events.clear(); waitingForName.clear()
+        events.clear(); waitingForName.clear(); seenUids.clear(); lastShown.clear()
     }
 
     private fun onAncsReply(reply: AncsReply) {
@@ -640,6 +743,20 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     private fun toast(n: AncsReply.Notification, appName: String) {
         val e = events[n.uid] ?: return
+        // A modified notification whose text is unchanged (a badge or timestamp update): skip.
+        val key = "${n.title}\u0000${n.subtitle}\u0000${n.message}"
+        if (lastShown[n.uid] == key) return
+        lastShown[n.uid] = key
+        if (lastShown.size > 500) lastShown.remove(lastShown.keys.first())
+        // The iPhone sometimes re-sends its whole tray as new right after connecting. Anything
+        // posted well before the link came up is old: list it quietly, never pop it up or route.
+        // A blank date counts as new. The same place sent again gets a fresh date, so it shows.
+        val postedAt = runCatching {
+            java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", java.util.Locale.US).parse(n.date)?.time
+        }.getOrNull()
+        val replayed = !e.preExisting && postedAt != null && postedAt < ancsSubscribedWall - OLD_MARGIN_MS
+        val quiet = e.preExisting || replayed
+        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}${if (replayed) " (old, listed quietly)" else ""}") // never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
@@ -654,26 +771,43 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         if (isData && !fromShortcuts) log("Route data from ${n.appId}, not Shortcuts: shown as a message")
         if (isData && fromShortcuts) {
             if (e.hasNegativeAction) write(client, controlPoint, AncsCommands.performAction(n.uid, Ancs.ACTION_NEGATIVE), "clear data ${n.uid}")
-            if (e.preExisting) return
+            if (quiet) return
             val msg = RideData.find(text)
             log("Ride Dash data (${n.message.length} chars): ${if (msg == null) "unreadable, trying it as a link" else "ok"}")
-            if (msg == null) {
-                DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
-                return
+            // "go":true starts at once and "go":false opens the map, as the sender asked.
+            // Otherwise a bubble offers Go and Google Maps, and nothing starts until a tap.
+            when (msg?.go) {
+                true -> { DashRepository.nav?.openShared(text, ShareMode.NOW); return }
+                false -> { DashRepository.nav?.openShared(text, ShareMode.PREVIEW); return }
+                null -> Unit
             }
-            val mode = when (msg.go) { true -> ShareMode.NOW; false -> ShareMode.PREVIEW; null -> ShareMode.COUNTDOWN }
-            DashRepository.nav?.openShared(text, mode)
+            val stops = msg?.stops
+            val dest = stops?.lastOrNull()
+            val where = dest?.name ?: dest?.location?.let { "%.4f, %.4f".format(it.lat, it.lon) }
+            DashRepository.pushToast(
+                ToastInfo(
+                    uid = -System.nanoTime(), // the iPhone's copy is cleared above
+                    appName = "Shortcut",
+                    title = where?.let { "Route to $it" } ?: "Place from your iPhone",
+                    message = stops?.size?.let { if (it > 2) "${it - 2} stop${if (it > 3) "s" else ""} on the way" else "" }.orEmpty(),
+                    canClear = false,
+                    clearLabel = "",
+                    shareText = text,
+                    link = msg?.let(RideData::mapsUrl) ?: LocationLinks.firstLink(text),
+                )
+            )
             return
         }
         val hasLocation = LocationLinks.hasLocation(text)
-        // A place sent with the "Send to Ride Dash" shortcut, or any location when auto-start
-        // is on: route there without a tap, after a short Cancel window.
-        val auto = fromShortcuts || (DashRepository.state.value.autoRoute && !isData)
-        if (hasLocation && auto && !e.preExisting) {
+        // Any location when auto-start is on: route there without a tap, after a short Cancel
+        // window. A plain link from the Shortcut gets the bubble like any other message.
+        val auto = DashRepository.state.value.autoRoute && !isData && !fromShortcuts
+        if (hasLocation && auto && !quiet) {
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
         }
-        DashRepository.pushToast(
+        val post: (ToastInfo) -> Unit = if (quiet) DashRepository::addQuiet else DashRepository::pushToast
+        post(
             ToastInfo(
                 uid = n.uid,
                 appName = appName,
@@ -682,12 +816,14 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 canClear = e.hasNegativeAction,
                 clearLabel = n.attrs[NotificationAttr.NEGATIVE_ACTION_LABEL].orEmpty().ifBlank { "Clear" },
                 shareText = text.takeIf { hasLocation },
+                link = LocationLinks.firstLink(text),
             )
         )
     }
 
     private fun onEntityUpdate(u: EntityUpdate) {
         val now = System.currentTimeMillis()
+        var callEnded = false
         DashRepository.update { s ->
             val m = s.media
             val media = when (u.entity) {
@@ -708,8 +844,16 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 }
                 else -> m
             }
-            s.copy(media = media)
+            // iOS doesn't say when a call ends, but music it paused for the call starts again
+            // then: take that as the end of the call and close the call timer.
+            val call = s.activeCall
+            val resumed = m.state != PlaybackState.PLAYING && media.state == PlaybackState.PLAYING
+            if (call != null && resumed && now - call.startedAtMs > CALL_MIN_MS) {
+                callEnded = true
+                s.copy(media = media, activeCall = null)
+            } else s.copy(media = media)
         }
+        if (callEnded) log("Music resumed: call ended")
     }
 
     // ---------------------------------------------------------------------
@@ -743,6 +887,9 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     }
 
     companion object {
+        private const val DISCOVERY_RETRIES = 3
+        private const val CALL_MIN_MS = 5_000L
+        private const val DISCOVERY_RETRY_MS = 1_500L
         private val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         private val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -751,6 +898,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
         private const val KEY_PHONE = "iphone_address"
         private const val KEY_RENAMED = "bt_renamed"
         private const val KEY_RECENT = "recent_phones"
+        private const val OLD_MARGIN_MS = 60_000L
         private const val MAX_RECENT = 6
         const val DEVICE_NAME = "Ride Dash"
         private const val ANCS_TIMEOUT_MS = 3_000L

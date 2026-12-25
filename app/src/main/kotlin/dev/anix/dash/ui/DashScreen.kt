@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -99,15 +101,21 @@ class DashNav(
     val openSetup: () -> Unit,
     val openApps: () -> Unit,
     val openPhones: () -> Unit = {},
+    /** Opens Open Headunit, the open-source Android Auto and CarPlay receiver, if it's installed. */
+    val openHeadunit: () -> Unit = {},
 )
 
 @Composable
 fun DashScreen(state: DashState, nav: DashNav, modifier: Modifier = Modifier) {
     // Big map: the music card and tiles step aside and the map takes their room. It turns
     // on by itself when a route starts; the corner button switches it either way.
-    val routing = state.route != null || state.nav != null || state.googleTrip != null
-    var bigMap by rememberSaveable { mutableStateOf(routing) }
-    LaunchedEffect(routing) { bigMap = routing }
+    // Only a trip started from the dash counts: Maps' own guidance turning up (as it does
+    // right after a restart) must not grow the map.
+    val routing = state.route != null || state.googleTrip != null
+    // The app always opens with the small map; only a route starting or ending later switches it.
+    var bigMap by rememberSaveable { mutableStateOf(false) }
+    var lastRouting by rememberSaveable { mutableStateOf(routing) }
+    LaunchedEffect(routing) { if (routing != lastRouting) { bigMap = routing; lastRouting = routing } }
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) DashLandscape(state, nav, bigMap) { bigMap = !bigMap }
         else DashPortrait(state, nav, bigMap) { bigMap = !bigMap }
@@ -160,6 +168,17 @@ private fun TopBar(s: DashState, openPhones: () -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
+        // Standing reminder while Holder reminder is on (the full alert still comes at the end).
+        if (s.holderReminderOn && s.activeCall == null) {
+            Row(
+                Modifier.padding(end = 12.dp).clip(RoundedCornerShape(14.dp)).background(DashColors.Accent.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = DashColors.Accent, modifier = Modifier.size(18.dp))
+                Text("Take phone off holder", style = dashText(15.sp, FontWeight.SemiBold), maxLines = 1)
+            }
+        }
         s.activeCall?.let { c ->
             // Call timer; tap to close it when the call is over (iOS doesn't tell us).
             val secs = ((now - c.startedAtMs) / 1000).coerceAtLeast(0)
@@ -352,5 +371,6 @@ private fun Tiles(nav: DashNav, modifier: Modifier) {
         Tile("Vol –", Icons.Rounded.VolumeDown, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_DOWN) }
         Tile("Vol +", Icons.Rounded.VolumeUp, Modifier.weight(1f).fillMaxHeight()) { DashRepository.actions?.media(RemoteCommand.VOLUME_UP) }
         Tile("Go Home", Icons.Rounded.NearMe, Modifier.weight(1f).fillMaxHeight(), onClick = nav.goHome)
+        Tile("Auto", Icons.Rounded.DirectionsCar, Modifier.weight(1f).fillMaxHeight(), onClick = nav.openHeadunit)
     }
 }

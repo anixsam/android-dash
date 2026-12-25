@@ -1,5 +1,7 @@
 package dev.anix.dash.ui
 
+import dev.anix.dash.service.HolderReminder
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +91,14 @@ private fun DisplayCard(state: DashState) {
             Choice("Overspeed alert", listOf("Off", "On"), if (state.overspeedOn) 1 else 0) { AppSettings.setOverspeed(it == 1) }
             if (state.overspeedOn) LimitRow(state.speedLimitKmh)
             Choice("Holder reminder", listOf("Off", "On"), if (state.holderReminderOn) 1 else 0) { AppSettings.setHolderReminder(it == 1) }
+            if (state.holderReminderOn) {
+                // See the reminder without a ride: switch to Google Maps within 5 s to see it float there.
+                val context = LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button("Test reminder in 5 s") { HolderReminder.test(context) }
+                    Text("Open Google Maps meanwhile to see it float there.", style = dashText(15.sp, color = DashColors.TextQuiet))
+                }
+            }
             Choice("Navigate with", NavApp.entries.map { it.label }, state.navigateWith.ordinal) {
                 DashRepository.nav?.setNavApp(NavApp.entries[it])
             }

@@ -154,15 +154,16 @@ private fun rememberCallActions(call: CallInfo): Pair<() -> Unit, () -> Unit> {
 fun CallCard(call: CallInfo) {
     val (accept, decline) = rememberCallActions(call)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Box(Modifier.padding(10.dp).then(if (landscape) Modifier.width(680.dp) else Modifier.fillMaxWidth())) {
+    // Full width, so the name and both buttons are big enough to hit with gloves.
+    Box(Modifier.padding(10.dp).fillMaxWidth()) {
         val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF7101622))
             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp)).padding(12.dp)
         if (landscape) {
             Row(card, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardHide()
                 CardCaller(call, Modifier.weight(1f))
-                CardButton("Decline", Icons.Rounded.CallEnd, Color(0xFFEB4D3D), call.canDecline, Modifier.width(150.dp), decline)
-                CardButton("Accept", Icons.Rounded.Call, Color(0xFF248A3D), call.canAccept, Modifier.width(150.dp), accept)
+                CardButton("Decline", Icons.Rounded.CallEnd, Color(0xFFEB4D3D), call.canDecline, Modifier.width(220.dp), decline)
+                CardButton("Accept", Icons.Rounded.Call, Color(0xFF248A3D), call.canAccept, Modifier.width(220.dp), accept)
             }
         } else {
             Column(card, verticalArrangement = Arrangement.spacedBy(12.dp)) {

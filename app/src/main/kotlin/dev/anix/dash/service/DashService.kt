@@ -39,6 +39,9 @@ class DashService : LifecycleService() {
     private lateinit var nav: NavEngine
     private lateinit var overlay: TurnOverlay
     private lateinit var callOverlay: CallWindow
+    private lateinit var messageOverlay: MessageWindow
+    private lateinit var reminderOverlay: ReminderWindow
+    private lateinit var standingReminder: StandingReminderWindow
     private lateinit var rideMonitor: RideMonitor
 
     override fun onCreate() {
@@ -52,13 +55,33 @@ class DashService : LifecycleService() {
         overlay = TurnOverlay(this)
         // Float the turn card over other apps while routing with the dash in the background.
         lifecycleScope.launch {
-            DashRepository.state.map { ((it.route != null && it.nav != null) || it.googleTrip != null) && !it.appVisible }
+            DashRepository.state.map { ((it.route != null && it.nav != null) || it.onGoogleTrip) && !it.appVisible }
                 .distinctUntilChanged().collect(overlay::update)
         }
         // A ringing call floats over Google Maps or whatever else is in front.
         callOverlay = CallWindow(this)
         lifecycleScope.launch {
             DashRepository.state.map { it.ringing && !it.appVisible }.distinctUntilChanged().collect(callOverlay::update)
+        }
+        // iPhone notifications float over other apps too, except while a call is ringing.
+        messageOverlay = MessageWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { it.toasts.isNotEmpty() && !it.ringing && !it.appVisible }
+                .distinctUntilChanged().collect(messageOverlay::update)
+        }
+        // "Take the dash phone" floats over Google Maps too, so it can't be missed.
+        reminderOverlay = ReminderWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map { it.holderReminder != null && !it.appVisible }
+                .distinctUntilChanged().collect(reminderOverlay::update)
+        }
+        // A standing "don't forget to remove the phone" float over Google Maps during a trip.
+        standingReminder = StandingReminderWindow(this)
+        lifecycleScope.launch {
+            DashRepository.state.map {
+                it.holderReminderOn && !it.appVisible && it.holderReminder == null &&
+                    (it.onGoogleTrip || it.route != null)
+            }.distinctUntilChanged().collect(standingReminder::update)
         }
         handler.post { link.start(); speed.start() }
         // Riding mode and the overspeed alert.
@@ -94,6 +117,8 @@ class DashService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_FORGET_PHONE) Handler(thread.looper).post { link.forget() }
+        // Started without location (restarted in the background)? The app is opening now: add it back.
+        if (!withLocation && intent != null) startInForeground()
         return START_STICKY
     }
 
@@ -102,6 +127,9 @@ class DashService : LifecycleService() {
         nav.stop()
         overlay.release()
         callOverlay.release()
+        messageOverlay.release()
+        reminderOverlay.release()
+        standingReminder.release()
         rideMonitor.release()
         Handler(thread.looper).post { speed.stop(); link.stop(); thread.quitSafely() }
         super.onDestroy()
@@ -122,11 +150,22 @@ class DashService : LifecycleService() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-        )
+        // Android refuses the location type when it restarts the service in the background
+        // (e.g. after "clear all"). Keep the phone link, calls and floats running without it;
+        // GPS speed comes back once the app is opened.
+        withLocation = runCatching {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        }.isSuccess
+        if (!withLocation) {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            DashRepository.log("Restarted in the background: GPS speed is paused until Ride Dash is opened")
+        }
     }
+
+    private var withLocation = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

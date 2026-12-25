@@ -217,8 +217,12 @@ class NavEngine(private val context: Context) : NavActions {
         val places = ArrayList<Place>()
         for ((i, stop) in raw.withIndex()) {
             if (stop.isCurrentLocation) { if (i == 0) continue else return fail("A stop in that route is \"your location\"; I can't use that.") }
-            val place = resolveStop(stop, near) ?: return fail(
-                "Couldn't find \"${stop.name}\"" + if (online()) "." else " offline. Connect to data or download offline maps for that area.")
+            val place = resolveStop(stop, near)
+            if (place == null) {
+                // Google Maps knows places the dash's search doesn't: hand it the names.
+                if (DashRepository.state.value.navigateWith == NavApp.GOOGLE && online() && openGoogleByName(raw, mode)) return
+                return fail("Couldn't find \"${stop.name}\"" + if (online()) "." else " offline. Connect to data or download offline maps for that area.")
+            }
             places += place
             near = place.location
         }
@@ -245,17 +249,55 @@ class NavEngine(private val context: Context) : NavActions {
         }
     }
 
+    /**
+     * A route with a stop the dash couldn't place: open it in Google Maps by name instead
+     * (navigating when [mode] is NOW, otherwise just showing it). The dash then has no pins
+     * or stop checks for this trip, but Google's turns still show. False if Maps won't open.
+     */
+    private fun openGoogleByName(raw: List<RouteLinks.Stop>, mode: ShareMode): Boolean {
+        fun spot(s: RouteLinks.Stop) = s.location?.let { "%.6f,%.6f".format(Locale.US, it.lat, it.lon) } ?: s.name
+        val dest = raw.lastOrNull()?.let(::spot) ?: return false
+        val from = raw.first().takeUnless { it.isCurrentLocation || raw.size < 2 }?.let(::spot)
+        val via = raw.drop(1).dropLast(1).mapNotNull(::spot)
+        val travel = when (DashRepository.state.value.travelMode) {
+            TravelMode.CAR -> "driving"
+            TravelMode.BIKE -> "two-wheeler"
+            TravelMode.WALK -> "walking"
+        }
+        val url = buildString {
+            append("https://www.google.com/maps/dir/?api=1&destination=").append(Uri.encode(dest))
+            if (from != null) append("&origin=").append(Uri.encode(from))
+            if (via.isNotEmpty()) append("&waypoints=").append(Uri.encode(via.joinToString("|")))
+            append("&travelmode=").append(travel)
+            if (mode == ShareMode.NOW) append("&dir_action=navigate")
+        }
+        val ok = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(GOOGLE_MAPS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        DashRepository.log(if (ok) "Shared route opened in Google Maps by name ($mode)" else "Google Maps wouldn't open the route")
+        return ok
+    }
+
     private fun resolveStop(stop: RouteLinks.Stop, near: LatLon?): Place? {
         val name = stop.name
         val loc = stop.location
         if (loc != null) return Place(name ?: "%.5f, %.5f".format(Locale.US, loc.lat, loc.lon), name?.let { "" } ?: "Pinned point", loc)
         if (name == null) return null
-        val local = runCatching { index.search(name) }.getOrDefault(emptyList())
-        val remote = if (online()) runCatching { photon(name, near) }.getOrNull().orEmpty() else emptyList()
-        // Names from Google often carry the area after a comma ("Marine Drive, Kochi"); match on the first part.
-        val best = SearchRank.merge(name, near, listOf(local, remote), limit = 1).firstOrNull()
-            ?: SearchRank.merge(name.substringBefore(','), near, listOf(local + runCatching { index.search(name.substringBefore(',')) }.getOrDefault(emptyList()), remote), limit = 1).firstOrNull()
-        return best?.copy(name = name.substringBefore(',').trim().ifEmpty { best.name })
+        // Names from Google often carry a long address ("Thooval Waterfalls, Thooval, SH40, …,
+        // Keralam 685514"), which search engines miss: try the whole name, then the first two
+        // parts, then just the first, each offline and online.
+        val parts = name.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val tries = listOf(name, parts.take(2).joinToString(", "), parts.firstOrNull().orEmpty())
+            .filter { it.isNotBlank() }.distinct()
+        var best: Place? = null
+        for (q in tries) {
+            val local = runCatching { index.search(q) }.getOrDefault(emptyList())
+            val remote = if (online()) runCatching { photon(q, near) }.getOrNull().orEmpty() else emptyList()
+            best = SearchRank.merge(q, near, listOf(local, remote), limit = 1).firstOrNull()
+            if (best != null) break
+        }
+        val found = best ?: return null
+        return found.copy(name = name.substringBefore(',').trim().ifEmpty { found.name })
     }
 
     override fun cancelPending() {
