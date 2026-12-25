@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import dev.anix.dash.protocol.LocationLinks
+import dev.anix.dash.protocol.RideData
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -81,6 +82,7 @@ fun openLink(context: Context, t: ToastInfo, inMaps: Boolean): Boolean {
         val loc = LocationLinks.find(text)?.location
         val short = LocationLinks.shortLink(text)
         when {
+            RideData.isData(text) && t.link != null -> Uri.parse(t.link) // the Shortcut's route
             loc != null -> Uri.parse("geo:${loc.lat},${loc.lon}?q=${loc.lat},${loc.lon}")
             short != null -> Uri.parse(short)
             t.link != null -> Uri.parse(t.link)

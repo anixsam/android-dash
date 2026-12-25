@@ -686,18 +686,34 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             if (e.preExisting) return
             val msg = RideData.find(text)
             log("Ride Dash data (${n.message.length} chars): ${if (msg == null) "unreadable, trying it as a link" else "ok"}")
-            if (msg == null) {
-                DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
-                return
+            // "go":true starts at once and "go":false opens the map, as the sender asked.
+            // Otherwise a bubble offers Go and Google Maps, and nothing starts until a tap.
+            when (msg?.go) {
+                true -> { DashRepository.nav?.openShared(text, ShareMode.NOW); return }
+                false -> { DashRepository.nav?.openShared(text, ShareMode.PREVIEW); return }
+                null -> Unit
             }
-            val mode = when (msg.go) { true -> ShareMode.NOW; false -> ShareMode.PREVIEW; null -> ShareMode.COUNTDOWN }
-            DashRepository.nav?.openShared(text, mode)
+            val stops = msg?.stops
+            val dest = stops?.lastOrNull()
+            val where = dest?.name ?: dest?.location?.let { "%.4f, %.4f".format(it.lat, it.lon) }
+            DashRepository.pushToast(
+                ToastInfo(
+                    uid = -System.nanoTime(), // the iPhone's copy is cleared above
+                    appName = "Shortcut",
+                    title = where?.let { "Route to $it" } ?: "Place from your iPhone",
+                    message = stops?.size?.let { if (it > 2) "${it - 2} stop${if (it > 3) "s" else ""} on the way" else "" }.orEmpty(),
+                    canClear = false,
+                    clearLabel = "",
+                    shareText = text,
+                    link = msg?.let(RideData::mapsUrl) ?: LocationLinks.firstLink(text),
+                )
+            )
             return
         }
         val hasLocation = LocationLinks.hasLocation(text)
-        // A place sent with the "Send to Ride Dash" shortcut, or any location when auto-start
-        // is on: route there without a tap, after a short Cancel window.
-        val auto = fromShortcuts || (DashRepository.state.value.autoRoute && !isData)
+        // Any location when auto-start is on: route there without a tap, after a short Cancel
+        // window. A plain link from the Shortcut gets the bubble like any other message.
+        val auto = DashRepository.state.value.autoRoute && !isData
         if (hasLocation && auto && !e.preExisting) {
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return

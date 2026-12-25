@@ -151,10 +151,11 @@ no live traffic, so they won't match Google Maps exactly.
   3. *Text*: `{"rd":1,"url":"` + Expanded URL + `"}`
   4. *Show Notification*: title `Ride Dash`, body the Text.
 
-  The `"rd"` marks the notification as data: the dash never shows it as a bubble,
-  clears it on the phone straight away, and starts the route after a 6-second Cancel
-  window. Only the Shortcuts app can do this: the same text in a chat shows as a normal
-  message. Add `"go":true` to start at once, `"go":false` to only show it.
+  The `"rd"` marks the notification as data: the dash clears it on the phone straight
+  away and shows its own bubble ("Route to …") with **Go** (start it on the dash) and,
+  once tapped open, **Google Maps** (show the route there without starting it). Nothing
+  starts until you tap. Only the Shortcuts app can do this: the same text in a chat shows
+  as a normal message. Add `"go":true` to start at once, `"go":false` to open it on the map.
   To stop the phone itself buzzing: Settings › Notifications › Shortcuts, turn off
   Sounds and Banners but keep Notification Centre on (the dash only gets
   notifications that reach Notification Centre).
@@ -163,7 +164,7 @@ no live traffic, so they won't match Google Maps exactly.
   `[lat, lon, "Name"]`, `{"lat":…, "lon":…, "name":…}` or a name / address to look up.
   `from` is optional (defaults to here). `url` can carry a Maps link instead of `to`.
 - **Simple version**: one action, *Show Notification* with the Shortcut Input. The
-  place shows as a normal notification and still starts the route.
+  place shows as a normal bubble with **Go** and **Google Maps**.
 - **From a chat**: a WhatsApp or Messages notification with a map link gets a
   **Go** button on its bubble that starts the route at once. Tap the bubble to open it:
   **Google Maps** shows the place in Google Maps on the dash phone without starting a
