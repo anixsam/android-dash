@@ -122,7 +122,7 @@ private fun Card(item: InboxItem, now: Long, rideLock: Boolean) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(DashColors.AcceptGlow, DashColors.Accept))),
             contentAlignment = Alignment.Center,
-        ) { Text(t.appName.take(1).uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
+        ) { Text((t.appName.firstOrNull { it.isLetterOrDigit() } ?: t.appName.firstOrNull { !it.isWhitespace() } ?: ' ').uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
         Column(Modifier.weight(1f)) {
             Text("${t.appName.uppercase()} · ${ago(now - item.atMs)}", style = dashText(14.sp, FontWeight.SemiBold, DashColors.AcceptGlow))
             Text(t.title, style = dashText(20.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)

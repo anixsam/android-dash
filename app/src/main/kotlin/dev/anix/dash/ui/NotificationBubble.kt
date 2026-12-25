@@ -216,7 +216,7 @@ private fun AppBadge(app: String, left: Float) {
             Modifier.size(46.dp).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(DashColors.AcceptGlow, DashColors.Accept))),
             contentAlignment = Alignment.Center,
-        ) { Text(app.take(1).uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
+        ) { Text((app.firstOrNull { it.isLetterOrDigit() } ?: app.firstOrNull { !it.isWhitespace() } ?: ' ').uppercase(), style = dashText(22.sp, FontWeight.Bold, DashColors.AcceptInk)) }
         Canvas(Modifier.fillMaxSize()) {
             val w = 3.dp.toPx()
             drawArc(DashColors.Ink.copy(alpha = 0.15f), 0f, 360f, false, topLeft = Offset(w / 2, w / 2),
