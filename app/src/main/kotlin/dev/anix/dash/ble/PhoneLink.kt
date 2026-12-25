@@ -88,6 +88,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private var skippedOnConnect = 0
     /** Notification uids already fetched on this link, so a later MODIFIED isn't shown twice. */
     private val seenUids = LinkedHashSet<Long>()
+    /** The text last shown per notification uid, to show a modified one only when it changed. */
+    private val lastShown = LinkedHashMap<Long, String>()
     /** One fresh reconnect per link when discovery keeps missing ANCS; reset once it's found. */
     private var freshConnectTried = false
     private var notifCount = 0
@@ -607,23 +609,28 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
                 // Don't replay the whole lock screen on every reconnect; a ringing call still counts.
                 // Silent ones are kept: with a Focus mode on (Driving, Do Not Disturb) iOS marks
                 // every notification silent, and those are exactly the rides we're built for.
+                // Already on the iPhone when it connected: no bubble, but fetch it into the
+                // notification list (still in the iPhone's Notification Centre, so still news).
                 if (e.preExisting && e.category != AncsCategory.INCOMING_CALL) {
                     skippedOnConnect++
+                    fetch(e)
                     return
                 }
-                if (skippedOnConnect > 0) { log("$skippedOnConnect already on the iPhone, skipped"); skippedOnConnect = 0 }
-                if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category}${if (e.silent) " (silent)" else ""}")
+                if (skippedOnConnect > 0) { log("$skippedOnConnect already on the iPhone: listed, no bubbles"); skippedOnConnect = 0 }
+                log("Notification ${e.uid}: ${e.category} added${if (e.silent) " (silent)" else ""}")
                 fetch(e)
             }
             // Some apps update a notification in place instead of adding a new one. One we
             // haven't shown yet is treated as new; one already shown isn't repeated.
+            // Some apps (WhatsApp may be one) update a notification in place for a new message.
+            // Fetch it again; toast() shows it only if its text changed, so no repeats.
             AncsEvent.MODIFIED -> {
-                if (e.uid in events || e.uid in seenUids) return
-                if (notifCount++ < 40) log("Notification ${e.uid}: ${e.category} (modified, shown as new)")
+                log("Notification ${e.uid}: ${e.category} modified${if (e.preExisting) " (pre-existing)" else ""}${if (e.silent) " (silent)" else ""}")
+                if (e.preExisting && e.uid !in seenUids) return
                 fetch(e)
             }
             AncsEvent.REMOVED -> {
-                if (e.uid in seenUids && notifCount++ < 80) log("Notification ${e.uid} removed on the iPhone")
+                if (e.uid in seenUids) log("Notification ${e.uid} removed on the iPhone")
                 events.remove(e.uid)
                 ancsRequests.removeAll { it is AncsRequest.Details && it.event.uid == e.uid }
                 DashRepository.endCall(e.uid)
@@ -689,7 +696,7 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
     private fun resetAncs() {
         handler.removeCallbacks(ancsTimeout)
         assembler.reset(); ancsRequests.clear(); inFlight = null
-        events.clear(); waitingForName.clear(); seenUids.clear()
+        events.clear(); waitingForName.clear(); seenUids.clear(); lastShown.clear()
     }
 
     private fun onAncsReply(reply: AncsReply) {
@@ -729,7 +736,12 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
 
     private fun toast(n: AncsReply.Notification, appName: String) {
         val e = events[n.uid] ?: return
-        if (shownCount++ < 50) log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}") // never the text
+        // A modified notification whose text is unchanged (a badge or timestamp update): skip.
+        val key = "${n.title}\u0000${n.subtitle}\u0000${n.message}"
+        if (lastShown[n.uid] == key) return
+        lastShown[n.uid] = key
+        if (lastShown.size > 500) lastShown.remove(lastShown.keys.first())
+        log("Notification ${n.uid} from ${n.appId}: ${e.category}${if (e.silent) " (silent)" else ""}") // never the text
         val title = when (e.category) {
             AncsCategory.MISSED_CALL -> "Missed call · ${n.title}"
             else -> n.title
@@ -779,7 +791,8 @@ class PhoneLink(private val context: Context, private val handler: Handler) : Da
             DashRepository.nav?.openShared(text, ShareMode.COUNTDOWN)
             return
         }
-        DashRepository.pushToast(
+        val post: (ToastInfo) -> Unit = if (e.preExisting) DashRepository::addQuiet else DashRepository::pushToast
+        post(
             ToastInfo(
                 uid = n.uid,
                 appName = appName,
