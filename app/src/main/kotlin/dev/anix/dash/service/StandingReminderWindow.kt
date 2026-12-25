@@ -31,7 +31,7 @@ import dev.anix.dash.ui.theme.DashColors
 
 /**
  * "Don't forget to remove phone" as its own small float over Google Maps for the whole trip
- * (while Holder reminder is on), on the left edge below Maps' turn banner. It ignores touches,
+ * (while Holder reminder is on), on the left edge about halfway down, clear of Maps' turn banner. It ignores touches,
  * so Maps underneath keeps working. Needs "Display over other apps".
  */
 class StandingReminderWindow(private val context: Context) {
@@ -70,7 +70,8 @@ class StandingReminderWindow(private val context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 12
-            y = context.resources.displayMetrics.heightPixels / 3
+            // Just below Maps' turn banner and its "Then" strip, above its speed circle.
+            y = context.resources.displayMetrics.heightPixels * 46 / 100
         }
         runCatching { wm.addView(v, params) }.onSuccess { view = v; owner = o }.onFailure {
             DashRepository.log("Remove-phone reminder can't show over other apps ($it)")
