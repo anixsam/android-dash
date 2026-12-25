@@ -88,8 +88,8 @@ Settings › Navigate with: **Google Maps** or **Ride Dash**. With Google Maps, 
 place or route sent from the phone) opens Google Maps navigation on the dash phone,
 stops included, in the travel mode below (two-wheeler for Bike). The dash plans
 nothing itself: its turn card, distance and ETA are Google's own, read from Maps'
-navigation notification. Once Google starts navigating, the dash comes back to the
-front and Google keeps guiding behind it. Google doesn't share its route line, so
+navigation notification. Google Maps stays in front while it guides, with the Dash
+chip and the remove-phone reminder floating over it; tap **Dash ›** to bring the dash back. Google doesn't share its route line, so
 the dash map shows just the destination and stop pins. Settings › Dash's own route line ›
 Show draws the dash's own line when its length matches Google's (within 10 %), from the
 next trip on; it can still follow different roads. **Stop** on the dash also presses *Exit navigation* on
